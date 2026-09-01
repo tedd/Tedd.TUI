@@ -5,8 +5,8 @@ namespace Tedd.TUI.Platform.Blazor;
 
 /// <summary>
 /// <see cref="IClipboard"/> bridge to the browser clipboard via the async JS
-/// <c>navigator.clipboard</c> API, registered by <see cref="BlazorRenderer"/> so TUI text
-/// controls copy through the system clipboard.
+/// <c>navigator.clipboard</c> API, registered by the Blazor renderers so TUI text controls
+/// copy through the system clipboard in both canvas and DOM modes.
 /// </summary>
 /// <remarks>
 /// JS interop is asynchronous. <see cref="SetText"/> fires the write without blocking;

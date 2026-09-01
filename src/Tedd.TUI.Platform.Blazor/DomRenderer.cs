@@ -41,6 +41,12 @@ public class DomRenderer : IRendererAsync, ILayeredRenderer, ICapabilityProvider
     {
         if (_js != null)
         {
+            // InitAsync runs only once the component is interactive. Registering in the
+            // constructor would capture Blazor's non-interactive prerender JS runtime and,
+            // because the application clipboard is first-registration-wins, prevent the
+            // live circuit from replacing it.
+            Clipboard.RegisterProvider(new BlazorClipboard(_js));
+
             try
             {
                 var res = await _js.InvokeAsync<MetricResult>("tuiInterop.measureDom");
