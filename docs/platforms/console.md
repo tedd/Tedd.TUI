@@ -64,6 +64,15 @@ using the best protocol the active terminal supports, auto-detected at startup:
 The half-block fallback needs no protocol support at all, so images degrade gracefully
 on plain terminals and over SSH.
 
+Detection starts from the environment (`$WT_SESSION`, `$TERM`, `$KITTY_WINDOW_ID`, …), but
+on Windows that is only a guess: Windows 11 hosts consoles in Windows Terminal by default,
+and in that handoff the process is already running by the time Terminal adopts it, so
+`$WT_SESSION` is never set even though the window supports Sixel. The Windows backend
+therefore confirms with the terminal itself during startup — a Primary Device Attributes
+query (`CSI c`), answered in about 10 ms — and revises the protocol either way, so a
+Terminal older than 1.22 is ruled out just as reliably as a modern one is detected. Set
+`TEDD_TUI_NO_DA1=1` to skip the handshake and rely on the environment alone.
+
 ## Behavior notes
 
 - The run loop is event-driven: it sleeps until input arrives or a property change

@@ -23,11 +23,18 @@ public sealed class WindowsTerminalPlatform : ITuiPlatform
     private Encoding? _previousOutputEncoding;
     private bool _outputEncodingPatched;
 
-    /// <summary>Profile observed by <see cref="TerminalProbe"/> at construction time.</summary>
-    public TerminalProfile Profile { get; }
+    private const int CellPixelWidth = 10;
+    private const int CellPixelHeight = 20;
 
-    public SurfaceCapabilities Capabilities { get; }
-    public IImageProtocolEncoder? ImageEncoder { get; }
+    /// <summary>
+    /// Profile this platform is running against. Starts as the environment snapshot taken
+    /// by <see cref="TerminalProbe"/>; <see cref="Initialize"/> may replace it with a
+    /// corrected one once the terminal has answered the DA1 handshake.
+    /// </summary>
+    public TerminalProfile Profile { get; private set; }
+
+    public SurfaceCapabilities Capabilities { get; private set; }
+    public IImageProtocolEncoder? ImageEncoder { get; private set; }
 
     public WindowsTerminalPlatform()
         : this(TerminalProbe.Detect())
@@ -38,19 +45,20 @@ public sealed class WindowsTerminalPlatform : ITuiPlatform
     {
         Profile = profile ?? throw new ArgumentNullException(nameof(profile));
 
-        // Windows Terminal 1.22+ ships Sixel; older builds (and conhost) don't, but the
-        // encoder is itself a no-op when the protocol is unsupported.
-        ImageEncoder = profile.ImageProtocol == TerminalImageProtocol.Sixel
-            ? new SixelEncoder()
-            : null;
-
-        Capabilities = new SurfaceCapabilities
-        {
-            SupportsGraphics = ImageEncoder != null,
-            CharPixelWidth = 10,
-            CharPixelHeight = 20,
-        };
+        // The environment only ever gives us a guess (Windows Terminal 1.22+ ships Sixel,
+        // conhost doesn't) and it can be wrong in both directions. Initialize asks the
+        // terminal directly and corrects this.
+        bool sixel = profile.ImageProtocol == TerminalImageProtocol.Sixel;
+        ImageEncoder = sixel ? new SixelEncoder() : null;
+        Capabilities = CapabilitiesFor(sixel);
     }
+
+    private static SurfaceCapabilities CapabilitiesFor(bool supportsGraphics) => new()
+    {
+        SupportsGraphics = supportsGraphics,
+        CharPixelWidth = CellPixelWidth,
+        CharPixelHeight = CellPixelHeight,
+    };
 
     public IRenderer CreateRenderer()
     {
@@ -113,6 +121,30 @@ public sealed class WindowsTerminalPlatform : ITuiPlatform
             // Best-effort: the renderer will still emit ANSI; without VT the output just
             // looks like garbage glyphs. We don't want platform setup to crash the host.
         }
+
+        // Only worth asking once VT output is live — otherwise the query would be printed
+        // to the screen instead of being interpreted.
+        if (_outputModePatched) ConfirmImageSupport();
+    }
+
+    /// <summary>
+    /// Replaces the environment's guess about Sixel with the terminal's own answer.
+    /// A silent terminal leaves the guess in place.
+    /// </summary>
+    private void ConfirmImageSupport()
+    {
+        if (DeviceAttributesQuery.QuerySupportsSixel() is not bool supported) return;
+        if (supported == (ImageEncoder != null)) return;
+
+        ImageEncoder = supported ? new SixelEncoder() : null;
+        Capabilities = CapabilitiesFor(supported);
+        Profile = Profile.WithImageProtocol(supported
+            ? TerminalImageProtocol.Sixel
+            : TerminalImageProtocol.None);
+
+        // Initialize normally runs before CreateRenderer, but a caller is free to reverse
+        // the order and the renderer captures the encoder by value.
+        if (_renderer != null) _renderer.ImageEncoder = ImageEncoder;
     }
 
     public void Shutdown()

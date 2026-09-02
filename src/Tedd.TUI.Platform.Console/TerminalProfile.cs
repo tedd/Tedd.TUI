@@ -13,10 +13,13 @@ namespace Tedd.TUI.Platform.Console;
 /// <para>Probing happens once per process and is deliberately cheap: it inspects a
 /// handful of environment variables (<c>$TERM</c>, <c>$COLORTERM</c>, <c>$WT_SESSION</c>,
 /// <c>$WT_PROFILE_ID</c>, <c>$LC_TERMINAL</c>, <c>$KITTY_WINDOW_ID</c>, <c>$TERM_PROGRAM</c>) plus the host
-/// OS. It deliberately avoids the more elaborate DA1 / DA2 / XTSMGRAPHICS round-trips,
-/// because those require taking over the input stream, which doesn't compose well
-/// with the existing input manager. Callers that want the heavy probing path will be
-/// able to opt in once the dedicated terminal backends land in Phase 5/6.</para>
+/// OS, and never touches the input stream.</para>
+/// <para>The result is a guess, and the environment can't always describe what is really
+/// on the other end — Windows 11 hands consoles to Windows Terminal after the process has
+/// started, so <c>$WT_SESSION</c> is missing there even though the terminal can display
+/// images. A backend that needs certainty asks the terminal instead and revises the
+/// profile through <see cref="WithImageProtocol"/>; the Windows backend does exactly this
+/// with a DA1 handshake during its <c>Initialize</c>.</para>
 /// </remarks>
 public sealed class TerminalProfile
 {
@@ -49,6 +52,24 @@ public sealed class TerminalProfile
 
     /// <summary>Convenience: legacy 16-color fallback when neither truecolor nor a known modern host applies.</summary>
     public bool IsLegacy16Color => !SupportsTrueColor && !IsWindowsTerminal && !IsITerm2 && !IsKitty;
+
+    /// <summary>
+    /// Returns a copy of this profile carrying a different <see cref="ImageProtocol"/>.
+    /// Backends use this when they confirm — or disprove — the environment's guess by
+    /// asking the terminal itself what it supports.
+    /// </summary>
+    public TerminalProfile WithImageProtocol(TerminalImageProtocol protocol) => new()
+    {
+        SupportsTrueColor = SupportsTrueColor,
+        IsWindowsTerminal = IsWindowsTerminal,
+        IsLegacyWindowsConsole = IsLegacyWindowsConsole,
+        IsUnixTerminal = IsUnixTerminal,
+        IsITerm2 = IsITerm2,
+        IsKitty = IsKitty,
+        ImageProtocol = protocol,
+        RawTerm = RawTerm,
+        RawColorTerm = RawColorTerm,
+    };
 }
 
 /// <summary>Image transport protocol families known to <see cref="TerminalProfile"/>.</summary>
