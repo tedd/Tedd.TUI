@@ -218,41 +218,64 @@ public class Slider : UIElement
         }
     }
 
+    // Intent: let the thumb be dragged, not only jumped to.
+    // Why:
+    // - A press set the value and nothing tracked the pointer afterwards, so the only way to
+    //   sweep through a range was to click each position in turn -- and holding the button
+    //   while moving, which is what a slider invites, did nothing at all.
+    // Constraints/Invariants:
+    // - The mouse is captured for the duration, so the drag keeps following the pointer once
+    //   it leaves the one-cell-tall track (which it does almost immediately in practice).
+    private bool _isDragging;
+
+    /// <summary>
+    /// Maps a position along the track, in this element's own coordinates, to a value.
+    /// Returns the current value when the track is too short to have a position at all.
+    /// </summary>
+    private int ValueAt(int localX, int localY)
+    {
+        int range = Maximum - Minimum;
+        if (range <= 0) range = 1;
+
+        int length = (Orientation == Orientation.Horizontal) ? RenderSize.Width : RenderSize.Height;
+        if (length <= 1) return Value;
+
+        int position = (Orientation == Orientation.Horizontal) ? localX : localY;
+        position = Math.Clamp(position, 0, length - 1);
+
+        // Inverse of the thumb placement in Render: thumbPos = val * (length - 1) / range.
+        return Minimum + (position * range) / (length - 1);
+    }
+
     public override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
         Focus();
 
-        int range = Maximum - Minimum;
-        if (range <= 0) range = 1;
+        Value = ValueAt(e.X, e.Y);
 
-        int newVal = Value;
+        _isDragging = true;
+        (GetRoot() as TuiWindow)?.CaptureMouse(this);
 
-        if (Orientation == Orientation.Horizontal)
-        {
-            int w = RenderSize.Width;
-            if (w > 1)
-            {
-                // Map x to value
-                // thumbPos = (val * (w - 1)) / range
-                // val = (thumbPos * range) / (w - 1)
+        e.Handled = true;
+    }
 
-                // e.X is local
-                int clickX = Math.Max(0, Math.Min(w - 1, e.X));
-                newVal = Minimum + (clickX * range) / (w - 1);
-            }
-        }
-        else
-        {
-            int h = RenderSize.Height;
-            if (h > 1)
-            {
-                int clickY = Math.Max(0, Math.Min(h - 1, e.Y));
-                newVal = Minimum + (clickY * range) / (h - 1);
-            }
-        }
+    public override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        if (!_isDragging) return;
 
-        Value = newVal;
+        Value = ValueAt(e.X, e.Y);
+        e.Handled = true;
+    }
+
+    public override void OnMouseUp(MouseEventArgs e)
+    {
+        base.OnMouseUp(e);
+        if (!_isDragging) return;
+
+        _isDragging = false;
+        (GetRoot() as TuiWindow)?.ReleaseMouseCapture();
         e.Handled = true;
     }
 }
