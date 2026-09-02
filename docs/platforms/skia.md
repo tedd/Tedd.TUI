@@ -40,6 +40,7 @@ void Redraw(SKCanvas canvas, int pixelWidth, int pixelHeight)
 
 // Input, in pixel coordinates of the rendered surface:
 host.MouseDown(x, y);  host.MouseMove(x, y);  host.MouseUp(x, y);
+host.MouseWheel(x, y, delta: -120);   // ±120 per notch, positive away from the user
 host.ProcessKey(ConsoleKey.Tab);
 host.SendText("hello");
 ```
@@ -53,7 +54,8 @@ host.SendText("hello");
 | `RenderToImage(columns, rows)` | Offscreen frame of an exact cell grid as an `SKImage` |
 | `RenderToPng(path-or-stream, columns, rows)` | Offscreen frame encoded as PNG |
 | `RenderRequested` | The TUI invalidated; schedule a redraw (coalesced, may fire off-thread) |
-| `MouseDown/Up/Move(px, py)` | Left-button input in pixel coordinates (moves gated to cell changes) |
+| `MouseDown/Up/Move(px, py)` | Left-button input in pixel coordinates, kept sub-cell so drags are smooth (moves gated to cell changes unless a drag is in progress) |
+| `MouseWheel(px, py, delta)` | Wheel rotation, ±120 per notch, positive away from the user |
 | `ProcessKey(key, keyChar, modifiers)` / `SendText(text)` | Keyboard input |
 | `Background` | `SKColor` painted behind/around the grid (default black) |
 | `FontFamily` / `FontSize` / `SetFont(family, size)` | Monospace font (comma-separated fallbacks allowed) |

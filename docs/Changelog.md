@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## 2026
 
+- **2026-09-02** - Fixed: the standalone Skia host ignored the mouse wheel and coarsened drags to whole cells. `TuiSkiaHost` had no wheel entry point at all, so nothing built on it — the SDL2 host included — could scroll a `ScrollViewer`, `ListBox` or `ScrollBar` with the wheel. Pointer positions were also rounded to a whole cell before being forwarded, even though the shared host logic accepts fractional ones for exactly this reason: a scrollbar thumb jumped a full character at a time, and a drag that stayed within one cell scrolled nothing. Pixel positions now keep their fraction, and `MouseWheel(pixelX, pixelY, delta, modifiers)` forwards rotation on the same ±120-per-notch convention as every other host.
+
 - **2026-08-16** - Fixed: Blazor WebAssembly no longer remains at 100% CPU on long scrolling documents containing wide fenced code blocks. Nested automatic scrollbars could change a code block's horizontal range twice during every layout pass, and each intermediate value re-scheduled the next frame indefinitely. Layout-derived scrollbar metrics now render in the current frame without re-arming the loop; real scroll-offset changes continue to invalidate normally.
 
 - **2026-08-09** - Fixed: scrollable surfaces nested inside another scroll surface can now scroll, and clicks on scroll frames no longer reach clipped content.

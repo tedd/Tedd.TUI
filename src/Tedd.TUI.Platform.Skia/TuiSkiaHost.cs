@@ -19,7 +19,7 @@ namespace Tedd.TUI.Platform.Skia;
 /// in markup bind against the supplied controller object.</para>
 /// <para>Repaints are signalled through <see cref="RenderRequested"/> (may fire on any
 /// thread); the embedder schedules a redraw and calls <see cref="Render"/> on its own
-/// cadence. Input is forwarded with <see cref="MouseDown"/>/<see cref="MouseUp"/>/<see cref="MouseMove"/>
+/// cadence. Input is forwarded with <see cref="MouseDown"/>/<see cref="MouseUp"/>/<see cref="MouseMove"/>/<see cref="MouseWheel"/>
 /// in pixel coordinates and <see cref="ProcessKey"/>/<see cref="SendText"/> for keys.</para>
 /// </remarks>
 public sealed class TuiSkiaHost : IDisposable
@@ -188,31 +188,53 @@ public sealed class TuiSkiaHost : IDisposable
     /// <summary>Converts a pixel position on the rendered surface to cell coordinates.</summary>
     public (int X, int Y) ToCell(float pixelX, float pixelY)
     {
+        var (x, y) = ToCellPosition(pixelX, pixelY);
+        return ((int)x, (int)y);
+    }
+
+    /// <summary>
+    /// Fractional cell position, clamped so the whole-cell part stays inside the grid.
+    /// A drag (a scrollbar thumb above all) reads the fraction, so rounding to whole cells
+    /// here would coarsen every gesture the host can make to a full character.
+    /// </summary>
+    private (double X, double Y) ToCellPosition(float pixelX, float pixelY)
+    {
         var surface = EnsureSurface();
-        int cx = Math.Clamp((int)(pixelX / surface.CellWidth), 0, Math.Max(0, Columns - 1));
-        int cy = Math.Clamp((int)(pixelY / surface.CellHeight), 0, Math.Max(0, Rows - 1));
-        return (cx, cy);
+        double x = Math.Clamp(pixelX / surface.CellWidth, 0.0, Math.Max(0, Columns - 1) + 0.999);
+        double y = Math.Clamp(pixelY / surface.CellHeight, 0.0, Math.Max(0, Rows - 1) + 0.999);
+        return (x, y);
     }
 
     /// <summary>Forwards a left-button press at a pixel position.</summary>
     public void MouseDown(float pixelX, float pixelY, ConsoleModifiers modifiers = 0)
     {
-        var (cx, cy) = ToCell(pixelX, pixelY);
-        _controller.MouseDown(cx, cy, modifiers);
+        var (x, y) = ToCellPosition(pixelX, pixelY);
+        _controller.MouseDown(x, y, modifiers);
     }
 
     /// <summary>Forwards a left-button release at a pixel position.</summary>
     public void MouseUp(float pixelX, float pixelY, ConsoleModifiers modifiers = 0)
     {
-        var (cx, cy) = ToCell(pixelX, pixelY);
-        _controller.MouseUp(cx, cy, modifiers);
+        var (x, y) = ToCellPosition(pixelX, pixelY);
+        _controller.MouseUp(x, y, modifiers);
     }
 
     /// <summary>Forwards a pointer move at a pixel position (gated to cell changes).</summary>
     public void MouseMove(float pixelX, float pixelY, ConsoleModifiers modifiers = 0)
     {
-        var (cx, cy) = ToCell(pixelX, pixelY);
-        _controller.MouseMove(cx, cy, modifiers);
+        var (x, y) = ToCellPosition(pixelX, pixelY);
+        _controller.MouseMove(x, y, modifiers);
+    }
+
+    /// <summary>
+    /// Forwards wheel rotation at a pixel position. <paramref name="delta"/> follows the
+    /// WPF-style convention the TUI uses throughout: ±120 per notch, positive away from
+    /// the user.
+    /// </summary>
+    public void MouseWheel(float pixelX, float pixelY, int delta, ConsoleModifiers modifiers = 0)
+    {
+        var (x, y) = ToCellPosition(pixelX, pixelY);
+        _controller.MouseWheel(x, y, delta, modifiers);
     }
 
     /// <summary>Forwards a key event to the hosted window.</summary>
