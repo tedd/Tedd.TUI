@@ -226,8 +226,34 @@ public class ScrollViewer : UIElement
             ? VerticalScrollBarVisibility != ScrollBarVisibility.Disabled
             : HorizontalScrollBarVisibility != ScrollBarVisibility.Disabled;
 
+    // Intent: resolve scrollbars against the frame this surface will actually occupy.
+    // Why:
+    // - A stacking parent offers int.MaxValue along its stack axis, and an explicit
+    //   Width/Height makes that offer irrelevant: the surface is that size. Measuring the
+    //   viewport from the offer made every overflow look like it fitted, so an Auto bar
+    //   never appeared and the content past the frame was clipped out of reach entirely.
+    //   A fenced markdown code block -- capped height, Auto bars, inside a FlowDocument --
+    //   is the shape this bit in practice.
+    // Constraints/Invariants:
+    // - Only substitutes where an explicit extent is set. Without one there is no frame to
+    //   overflow, so the surface still reports its natural size and scrolls nothing.
+    /// <summary>
+    /// Replaces each axis of <paramref name="availableSize"/> that this element pins with an
+    /// explicit <see cref="UIElement.Width"/>/<see cref="UIElement.Height"/>.
+    /// </summary>
+    protected Size ApplyExplicitExtent(Size availableSize)
+    {
+        int width = Width;
+        int height = Height;
+        if (width > 0) availableSize.Width = width;
+        if (height > 0) availableSize.Height = height;
+        return availableSize;
+    }
+
     protected override Size MeasureOverride(Size availableSize)
     {
+        availableSize = ApplyExplicitExtent(availableSize);
+
         ResolveScrollBarsAndMeasureContent(availableSize, out int vScrollWidth, out int hScrollHeight, out Size contentSize);
 
         if (_showVertical)

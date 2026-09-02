@@ -196,6 +196,11 @@ public class Border : ScrollViewer
 
     protected override Size MeasureOverride(Size availableSize)
     {
+        // An explicit Width/Height is the frame this border occupies, so it -- not an
+        // unbounded offer from a stacking parent -- is what the content area is measured
+        // against and what decides whether an Auto scrollbar is needed.
+        availableSize = ApplyExplicitExtent(availableSize);
+
         // Update styles on measure to ensure they match current properties
         UpdateScrollBarStyle();
 
