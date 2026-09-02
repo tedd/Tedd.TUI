@@ -443,6 +443,26 @@ public abstract class UIElement : DependencyObject
             height = desiredCore.Height;
         }
 
+        // Intent: treat an explicit Width/Height as a size, not a preference.
+        // Why:
+        // - Stretch (the default) took the whole slot regardless of it. A child pinned to
+        //   24 columns inside a panel arranged over its 120-column content became 120
+        //   columns wide, and anything the child draws at its own right or bottom edge --
+        //   a scroll surface's scrollbar above all -- landed far outside the visible area
+        //   where neither the eye nor a click could reach it.
+        // Constraints/Invariants:
+        // - Only ever narrows: the other alignments already size to the desired extent,
+        //   which Measure has pinned to the explicit one, so this bites on Stretch alone.
+        // - Unlike WPF, a stretched element pinned to a size stays at the start of its slot
+        //   rather than being centred in it. Halving a leftover of cells rounds, and a
+        //   layout that lands a control one cell off its neighbours reads as a bug on a
+        //   character grid; callers that want it centred ask for Center.
+        int explicitWidth = Width;
+        if (explicitWidth >= 0 && width > explicitWidth) width = explicitWidth;
+
+        int explicitHeight = Height;
+        if (explicitHeight >= 0 && height > explicitHeight) height = explicitHeight;
+
         if (width < 0) width = 0;
         if (height < 0) height = 0;
 
