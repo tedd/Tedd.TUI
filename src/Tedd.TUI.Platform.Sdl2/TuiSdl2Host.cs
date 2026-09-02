@@ -37,6 +37,7 @@ public sealed class TuiSdl2Host : IDisposable
     private volatile bool _running;
     private uint _wakeEventType;
     private int _renderPending = 1;
+    private float _lastMouseX, _lastMouseY;
 
     /// <param name="fontFamily">
     /// Optional preferred monospace font family (comma-separated fallback list allowed);
@@ -271,7 +272,8 @@ public sealed class TuiSdl2Host : IDisposable
 
     /// <summary>
     /// Translates one SDL event into TUI input / host actions. Returns true when the event
-    /// was consumed (quit/close, window invalidation, keyboard, text input, left-button mouse).
+    /// was consumed (quit/close, window invalidation, keyboard, text input, left-button
+    /// mouse, wheel).
     /// </summary>
     public bool HandleEvent(in SDL.SDL_Event ev)
     {
@@ -306,7 +308,7 @@ public sealed class TuiSdl2Host : IDisposable
                 if (ev.button.button != SDL.SDL_BUTTON_LEFT)
                     return false;
                 {
-                    var (px, py) = ScaleMouse(ev.button.x, ev.button.y);
+                    var (px, py) = TrackMouse(ev.button.x, ev.button.y);
                     _skia.MouseDown(px, py, Sdl2KeyMapper.MapModifiers(SDL.SDL_GetModState()));
                 }
                 return true;
@@ -315,15 +317,29 @@ public sealed class TuiSdl2Host : IDisposable
                 if (ev.button.button != SDL.SDL_BUTTON_LEFT)
                     return false;
                 {
-                    var (px, py) = ScaleMouse(ev.button.x, ev.button.y);
+                    var (px, py) = TrackMouse(ev.button.x, ev.button.y);
                     _skia.MouseUp(px, py, Sdl2KeyMapper.MapModifiers(SDL.SDL_GetModState()));
                 }
                 return true;
 
             case SDL.SDL_EventType.SDL_MOUSEMOTION:
                 {
-                    var (px, py) = ScaleMouse(ev.motion.x, ev.motion.y);
+                    var (px, py) = TrackMouse(ev.motion.x, ev.motion.y);
                     _skia.MouseMove(px, py, Sdl2KeyMapper.MapModifiers(SDL.SDL_GetModState()));
+                }
+                return true;
+
+            case SDL.SDL_EventType.SDL_MOUSEWHEEL:
+                {
+                    // SDL reports whole notches; the TUI counts them WPF-style at ±120
+                    // each, positive away from the user. A flipped ("natural") wheel
+                    // reports the opposite sign and has to be undone here.
+                    int notches = ev.wheel.y;
+                    if (ev.wheel.direction == (uint)SDL.SDL_MouseWheelDirection.SDL_MOUSEWHEEL_FLIPPED)
+                        notches = -notches;
+                    if (notches == 0)
+                        return false;
+                    _skia.MouseWheel(_lastMouseX, _lastMouseY, notches * 120, Sdl2KeyMapper.MapModifiers(SDL.SDL_GetModState()));
                 }
                 return true;
 
@@ -375,6 +391,18 @@ public sealed class TuiSdl2Host : IDisposable
                 continue;
             _skia.ProcessKey(Sdl2KeyMapper.MapChar(c), c, modifiers);
         }
+    }
+
+    /// <summary>
+    /// Scales a pointer position and remembers it. SDL's wheel event carries no position
+    /// of its own before 2.26, and the pointer has to be over the window for the wheel to
+    /// arrive at all, so the last motion or button event says where it happened.
+    /// </summary>
+    private (float X, float Y) TrackMouse(int x, int y)
+    {
+        var scaled = ScaleMouse(x, y);
+        (_lastMouseX, _lastMouseY) = scaled;
+        return scaled;
     }
 
     /// <summary>

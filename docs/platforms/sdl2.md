@@ -63,7 +63,7 @@ The host never initializes, presents to, or destroys what it did not create.
 | `SetContent(window, xaml, source, controller)` | Content: existing `TuiWindow` (highest precedence), inline markup, or XAML file path; `controller` is the event/`x:Name` binding target |
 | `Run(title, columns, rows)` / `Stop()` | Owned mode: open an SDL window and block in the event loop / request exit (thread-safe) |
 | `Attach(window, renderer)` | Attached mode: target an SDL window + renderer you own |
-| `HandleEvent(in ev)` | Translate one `SDL_Event` (returns true when consumed: quit/close, resize, keyboard, text input, left-button mouse) |
+| `HandleEvent(in ev)` | Translate one `SDL_Event` (returns true when consumed: quit/close, resize, keyboard, text input, left-button mouse, wheel) |
 | `RenderFrame(present)` | Paint one frame into a streaming texture and copy it to the renderer; `present: false` lets you composite on top first |
 | `NeedsRender` / `RenderRequested` | Pending-invalidation flag / repaint signal (coalesced, may fire off-thread) |
 | `Skia` | The underlying `TuiSkiaHost` (also handy for headless PNG screenshots of the same content) |
@@ -79,6 +79,10 @@ The host never initializes, presents to, or destroys what it did not create.
   and Ctrl/Alt chords are delivered from `SDL_KEYDOWN`, printable characters from
   `SDL_TEXTINPUT` (`Sdl2KeyMapper` is public if you need the tables). Mouse coordinates
   are HiDPI-scaled from window points to renderer output pixels.
+- `SDL_MOUSEWHEEL` scrolls whatever the pointer is over. SDL's wheel event carries no
+  position of its own, so the host uses the last one it saw from a motion or button
+  event; feed those through `HandleEvent` too if you filter events yourself. A flipped
+  ("natural") wheel is normalized, so both settings scroll the same way.
 - Load and render errors are drawn into the surface instead of throwing, matching the
   other hosts.
 - `Run` prefers an accelerated vsynced renderer and falls back to SDL's software renderer
