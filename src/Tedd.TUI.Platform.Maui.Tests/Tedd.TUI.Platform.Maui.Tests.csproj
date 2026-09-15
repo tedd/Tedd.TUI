@@ -1,0 +1,64 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>preview</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <!--
+    Tedd.TUI.Platform.Maui multi-targets net10.0 plus Android/iOS/MacCatalyst/Windows, but this
+    project only consumes its plain net10.0 build. Restoring the platform project through a
+    ProjectReference still evaluates every one of its TargetFrameworks, and the SDK's workload
+    check (_CheckForMissingWorkload, hooked before CollectPackageReferences) fails that restore
+    with NETSDK1147 on machines whose SDK lacks the net10 mobile workloads, which is the case
+    for .NET 11 preview SDKs. With TeddTuiMauiTestsSingleTarget on, the reference is built with
+    TargetFrameworks=net10.0 and restore switches to static-graph evaluation, the only restore
+    mode that honours ProjectReference metadata. It defaults to on for SDK 11+ and off otherwise
+    (CI builds the whole solution on SDK 10.x with the maui workload installed, where the plain
+    reference works and a second net10.0-only build instance would just be a duplicate).
+    Override with -p:TeddTuiMauiTestsSingleTarget=true|false.
+  -->
+  <PropertyGroup>
+    <TeddTuiMauiTestsSingleTarget Condition="'$(TeddTuiMauiTestsSingleTarget)' == '' and $([MSBuild]::VersionGreaterThanOrEquals('$(NETCoreSdkVersion)', '11.0'))">true</TeddTuiMauiTestsSingleTarget>
+    <_TeddTuiMauiReferenceProperties Condition="'$(TeddTuiMauiTestsSingleTarget)' == 'true'">TargetFrameworks=net10.0</_TeddTuiMauiReferenceProperties>
+    <RestoreUseStaticGraphEvaluation Condition="'$(TeddTuiMauiTestsSingleTarget)' == 'true'">true</RestoreUseStaticGraphEvaluation>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Same SkiaSharp/MAUI package line the platform project builds against (it brings
+         Microsoft.Maui.Controls 10.0.20 for net10.0). Referenced directly because the MAUI
+         host's own package graph does not flow through the project reference. -->
+    <PackageReference Include="SkiaSharp.Views.Maui.Controls" Version="4.150.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" Version="10.0.1">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.8.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <!-- Microsoft.Maui.Controls.Build.Tasks adds MAUI global usings; the Controls namespace would
+         make Button/Border/... ambiguous with the Tedd.TUI controls, so tests alias MAUI types instead. -->
+    <Using Remove="Microsoft.Maui.Controls" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Tedd.TUI.Platform.Maui\Tedd.TUI.Platform.Maui.csproj" AdditionalProperties="$(_TeddTuiMauiReferenceProperties)" />
+    <ProjectReference Include="..\Tedd.TUI.Surface.Skia\Tedd.TUI.Surface.Skia.csproj" />
+    <ProjectReference Include="..\Tedd.TUI\Tedd.TUI.csproj" />
+  </ItemGroup>
+
+</Project>
