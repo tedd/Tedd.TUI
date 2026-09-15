@@ -205,13 +205,15 @@ public class VirtualBufferParityTests
         {
             Push(-100, -100, 1000, 1000), Fill(-5, -5, W + 10, H + 10, 'w'), Str(2, 1, "xyz"), Pop,
         }),
+        ("string left of the buffer under a clip with negative X", new[]
+        {
+            Push(-5, -4, 12, 9), Str(-3, 2, "abcdefgh"), Pop, Push(-5, -4, 12, 9), Str(-3, 0, "abc"), Pop,
+        }),
     };
 
     [Fact]
     public void HandPickedScripts_ProduceIdenticalCellsAndClips()
     {
-        // A string starting left of the buffer while a clip with a negative X is active is the one
-        // documented divergence; see KnownDifference_DrawStringLeftOfTheBufferUnderAClipWithNegativeX.
         var mismatches = new List<string>();
         int comparisons = 0;
         foreach (var (name, ops) in HandPicked) RunScript(name, ops, mismatches, ref comparisons);
@@ -231,50 +233,11 @@ public class VirtualBufferParityTests
         ParityAssert.NoMismatches(mismatches, comparisons);
     }
 
-    [Fact]
-    public void KnownDifference_DrawStringLeftOfTheBufferUnderAClipWithNegativeX_WritesIntoThePreviousRowOnTheLiveBuffer()
-    {
-        // GENUINE LIVE DIFFERENCE. VirtualBuffer.DrawString clamps a negative start column to 0 only
-        // when no clip is active. With a clip whose X is negative the clipped branch keeps startX
-        // negative (it only shifts up to clip.X), so the cell index y * Width + startX lands in the
-        // tail of the previous row -- and on row 0 it is outside the array altogether. The archived
-        // per-pixel SetPixel loop rejects every cell with x < 0. FillRect, DrawHLine and DrawVLine
-        // clamp to 0 after clipping and are not affected.
-        var trio = new Trio();
-        trio.Apply(Push(-5, -4, 12, 9));
-        trio.Apply(Str(-3, 2, "abcdefgh"));
-
-        // All three buffers paint the visible part of the string ...
-        for (int i = 0; i < 5; i++)
-        {
-            Assert.Equal("defgh"[i], trio.Live.GetPixel(i, 2).Character);
-            Assert.Equal("defgh"[i], trio.Legacy.GetPixel(i, 2).Character);
-            Assert.Equal("defgh"[i], trio.Baseline.GetPixel(i, 2).Character);
-        }
-
-        // <-- differing assertions: the live buffer also wrote "abc" over the end of row 1.
-        string Tail(Func<int, int, Cell> getPixel) => new(new[] { getPixel(W - 3, 1).Character, getPixel(W - 2, 1).Character, getPixel(W - 1, 1).Character });
-        Assert.Equal("abc", Tail(trio.Live.GetPixel));
-        Assert.Equal("   ", Tail(trio.Legacy.GetPixel));
-        Assert.Equal("   ", Tail(trio.Baseline.GetPixel));
-
-        // On row 0 the negative index is outside the array: the live buffer throws, the archived
-        // buffers silently skip the off-buffer cells.
-        Assert.Throws<IndexOutOfRangeException>(() => trio.Live.DrawString(-3, 0, "abc", ConsoleColor.Green, ConsoleColor.Black));
-        for (int i = 0; i < 3; i++)
-        {
-            trio.Legacy.SetPixel(-3 + i, 0, "abc"[i], ConsoleColor.Green, ConsoleColor.Black);
-            trio.Baseline.SetPixel(-3 + i, 0, "abc"[i], ConsoleColor.Green, ConsoleColor.Black);
-        }
-        Assert.Equal(' ', trio.Legacy.GetPixel(0, 0).Character);
-        Assert.Equal(' ', trio.Baseline.GetPixel(0, 0).Character);
-    }
-
     private static List<Op> RandomScript(Random rng, int length)
     {
         const string glyphs = "abcXYZ.#*+-|~ ";
         var script = new List<Op>(length);
-        // The X of every pushed clip; the effective clip X is their maximum (clips intersect).
+        // Tracks nesting depth so pushed clips don't stack indefinitely.
         var clipXs = new List<int>();
 
         for (int i = 0; i < length; i++)
@@ -286,12 +249,7 @@ public class VirtualBufferParityTests
             int roll = rng.Next(100);
             if (roll < 20) script.Add(Set(x, y, c, fg, bg));
             else if (roll < 40)
-            {
-                // Keep the documented DrawString divergence out of the random corpus: no negative
-                // start column while the effective clip X is negative.
-                if (clipXs.Count > 0 && clipXs.Max() < 0 && x < 0) x = rng.Next(0, W + 6);
                 script.Add(Str(x, y, new string(Enumerable.Range(0, rng.Next(0, 31)).Select(_ => glyphs[rng.Next(glyphs.Length)]).ToArray()), fg, bg));
-            }
             else if (roll < 55) script.Add(Fill(x, y, rng.Next(-3, W + 8), rng.Next(-3, H + 6), c, fg, bg));
             else if (roll < 65) script.Add(HLine(x, y, rng.Next(-3, W + 8), c, fg, bg));
             else if (roll < 75) script.Add(VLine(x, y, rng.Next(-3, H + 6), c, fg, bg));

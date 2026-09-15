@@ -328,12 +328,17 @@ public class VirtualBuffer
         {
             if (y < _currentClip.Y || y >= _currentClip.Y + _currentClip.Height) return;
 
-            if (startX < _currentClip.X)
+            // The clip's own left edge can sit left of column 0 (a clip rect that extends past the
+            // buffer). Clamping only to _currentClip.X then leaves startX negative, which lands the
+            // write in the tail of the previous row (or, on row 0, outside the array). Clamp to
+            // whichever edge is more restrictive, exactly like the unclipped branch below.
+            int clipLeft = Math.Max(_currentClip.X, 0);
+            if (startX < clipLeft)
             {
-                int diff = _currentClip.X - startX;
+                int diff = clipLeft - startX;
                 if (diff >= text.Length) return;
                 text = text.Slice(diff);
-                startX = _currentClip.X;
+                startX = clipLeft;
             }
 
             int clipRight = _currentClip.X + _currentClip.Width;
