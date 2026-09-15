@@ -119,6 +119,22 @@ public abstract class UIElement : DependencyObject
         internal set => SetValue(IsMouseOverProperty, value);
     }
 
+    /// <summary>
+    /// Shorthand for <see cref="ToolTipService.ToolTipProperty"/>, as in WPF, so XAML can bind
+    /// <c>ToolTip</c> like any other property.
+    /// </summary>
+    public static readonly DependencyProperty ToolTipProperty = ToolTipService.ToolTipProperty;
+
+    /// <summary>
+    /// The tooltip shown while the pointer rests on this element: a string, a
+    /// <see cref="Tedd.TUI.Controls.ToolTip"/> or any other element. Null for none.
+    /// </summary>
+    public object? ToolTip
+    {
+        get => GetValue(ToolTipProperty);
+        set => SetValue(ToolTipProperty, value);
+    }
+
     public static readonly DependencyProperty IsEnabledProperty =
         DependencyProperty.Register("IsEnabled", typeof(bool), typeof(UIElement), true);
 
@@ -232,7 +248,7 @@ public abstract class UIElement : DependencyObject
     /// XamlLoader calls this once the whole tree is assembled so ElementName bindings
     /// that referenced elements declared later in the document resolve.
     /// </summary>
-    internal void RefreshBindingsRecursive()
+    internal virtual void RefreshBindingsRecursive()
     {
         foreach (var binding in _bindings)
         {
@@ -311,6 +327,12 @@ public abstract class UIElement : DependencyObject
         }
         Invalidate();
     }
+
+    /// <summary>
+    /// Tells this element that a value it inherits changed, for containers such as
+    /// <see cref="Popup"/> whose content is not among their visual children.
+    /// </summary>
+    internal void NotifyInheritedPropertyChanged(DependencyProperty dp) => OnPropertyChanged(dp);
 
     protected virtual void OnDataContextChanged(object newValue)
     {

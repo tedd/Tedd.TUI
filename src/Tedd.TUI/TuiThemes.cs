@@ -92,6 +92,22 @@ public static class TuiThemes
         t.Styles.Add(new Style(typeof(ScrollBar))
             .Set(UIElement.ForegroundProperty, TuiColor.White));
 
+        // Status and feedback controls. Label, RatingControl and InfoBar keep their
+        // registered defaults, which are this theme's palette.
+        t.Styles.Add(new Style(typeof(StatusBar))
+            .Set(UIElement.BackgroundProperty, TuiColor.Gray)
+            .Set(UIElement.ForegroundProperty, TuiColor.Black));
+
+        t.Styles.Add(new Style(typeof(ToolTip))
+            .Set(UIElement.BackgroundProperty, TuiColor.Gray)
+            .Set(UIElement.ForegroundProperty, TuiColor.Black));
+
+        t.Styles.Add(new Style(typeof(InfoBar))
+            .Set(UIElement.ForegroundProperty, TuiColor.Gray));
+
+        t.Styles.Add(new Style(typeof(ActivityIndicator))
+            .Set(UIElement.ForegroundProperty, TuiColor.Cyan));
+
         return t;
     }
 
@@ -257,6 +273,38 @@ public static class TuiThemes
             .Set(TimePicker.HoverForegroundProperty, TuiColor.DarkCyan)
             .Set(TimePicker.PlaceholderColorProperty, TuiColor.DarkGray)
             .Set(TimePicker.ActiveSegmentBackgroundProperty, TuiColor.Gray));
+
+        t.Styles.Add(new Style(typeof(Label))
+            .Set(Label.AccessKeyForegroundProperty, TuiColor.DarkRed));
+
+        t.Styles.Add(new Style(typeof(StatusBar))
+            .Set(UIElement.BackgroundProperty, TuiColor.DarkGray)
+            .Set(UIElement.ForegroundProperty, TuiColor.White));
+
+        // The pale yellow of Windows tooltips.
+        t.Styles.Add(new Style(typeof(ToolTip))
+            .Set(UIElement.BackgroundProperty, TuiColor.FromRgb(0xFF, 0xFF, 0xE1))
+            .Set(UIElement.ForegroundProperty, TuiColor.Black));
+
+        t.Styles.Add(new Style(typeof(InfoBar))
+            .Set(UIElement.BackgroundProperty, TuiColor.White)
+            .Set(UIElement.ForegroundProperty, TuiColor.Black)
+            .Set(InfoBar.TitleForegroundProperty, TuiColor.Black)
+            .Set(InfoBar.InformationalColorProperty, TuiColor.DarkCyan)
+            .Set(InfoBar.SuccessColorProperty, TuiColor.DarkGreen)
+            .Set(InfoBar.WarningColorProperty, TuiColor.DarkYellow)
+            .Set(InfoBar.ErrorColorProperty, TuiColor.DarkRed)
+            .Set(InfoBar.CloseButtonColorProperty, TuiColor.DarkGray)
+            .Set(InfoBar.FocusedCloseButtonColorProperty, TuiColor.DarkBlue));
+
+        t.Styles.Add(new Style(typeof(RatingControl))
+            .Set(RatingControl.StarColorProperty, TuiColor.DarkYellow)
+            .Set(RatingControl.EmptyStarColorProperty, TuiColor.DarkGray)
+            .Set(RatingControl.HoverStarColorProperty, TuiColor.DarkCyan)
+            .Set(RatingControl.FocusedBackgroundProperty, TuiColor.White));
+
+        t.Styles.Add(new Style(typeof(ActivityIndicator))
+            .Set(UIElement.ForegroundProperty, TuiColor.DarkBlue));
 
         return t;
     }
@@ -437,6 +485,39 @@ public static class TuiThemes
             .Set(TimePicker.PlaceholderColorProperty, DosDarkGray)
             .Set(TimePicker.ActiveSegmentBackgroundProperty, DosCyan));
 
+        t.Styles.Add(new Style(typeof(Label))
+            .Set(Label.AccessKeyForegroundProperty, DosWhite));
+
+        // Turbo Pascal's bottom status line: black on light gray.
+        t.Styles.Add(new Style(typeof(StatusBar))
+            .Set(UIElement.BackgroundProperty, DosLightGray)
+            .Set(UIElement.ForegroundProperty, TuiColor.Black));
+
+        t.Styles.Add(new Style(typeof(ToolTip))
+            .Set(UIElement.BackgroundProperty, DosCyan)
+            .Set(UIElement.ForegroundProperty, TuiColor.Black));
+
+        // Message bars look like the theme's dialogs: black on light gray.
+        t.Styles.Add(new Style(typeof(InfoBar))
+            .Set(UIElement.BackgroundProperty, DosLightGray)
+            .Set(UIElement.ForegroundProperty, TuiColor.Black)
+            .Set(InfoBar.TitleForegroundProperty, TuiColor.Black)
+            .Set(InfoBar.InformationalColorProperty, DosBlue)
+            .Set(InfoBar.SuccessColorProperty, DosGreen)
+            .Set(InfoBar.WarningColorProperty, TuiColor.DarkYellow)
+            .Set(InfoBar.ErrorColorProperty, TuiColor.DarkRed)
+            .Set(InfoBar.CloseButtonColorProperty, TuiColor.Black)
+            .Set(InfoBar.FocusedCloseButtonColorProperty, DosWhite));
+
+        t.Styles.Add(new Style(typeof(RatingControl))
+            .Set(RatingControl.StarColorProperty, DosYellow)
+            .Set(RatingControl.EmptyStarColorProperty, DosLightGray)
+            .Set(RatingControl.HoverStarColorProperty, DosWhite)
+            .Set(RatingControl.FocusedBackgroundProperty, DosCyan));
+
+        t.Styles.Add(new Style(typeof(ActivityIndicator))
+            .Set(UIElement.ForegroundProperty, DosWhite));
+
         return t;
     }
 
@@ -608,6 +689,39 @@ public static class TuiThemes
             .Set(TimePicker.HoverForegroundProperty, DosWhite)
             .Set(TimePicker.PlaceholderColorProperty, DosDarkGray)
             .Set(TimePicker.ActiveSegmentBackgroundProperty, DosCyan));
+
+        t.Styles.Add(new Style(typeof(Label))
+            .Set(Label.AccessKeyForegroundProperty, DosWhite));
+
+        // QuickBASIC's status line: white on cyan.
+        t.Styles.Add(new Style(typeof(StatusBar))
+            .Set(UIElement.BackgroundProperty, DosCyan)
+            .Set(UIElement.ForegroundProperty, DosWhite));
+
+        t.Styles.Add(new Style(typeof(ToolTip))
+            .Set(UIElement.BackgroundProperty, DosLightGray)
+            .Set(UIElement.ForegroundProperty, TuiColor.Black));
+
+        // Message bars look like the theme's dialogs: black on light gray.
+        t.Styles.Add(new Style(typeof(InfoBar))
+            .Set(UIElement.BackgroundProperty, DosLightGray)
+            .Set(UIElement.ForegroundProperty, TuiColor.Black)
+            .Set(InfoBar.TitleForegroundProperty, TuiColor.Black)
+            .Set(InfoBar.InformationalColorProperty, DosBlue)
+            .Set(InfoBar.SuccessColorProperty, DosGreen)
+            .Set(InfoBar.WarningColorProperty, TuiColor.DarkYellow)
+            .Set(InfoBar.ErrorColorProperty, TuiColor.DarkRed)
+            .Set(InfoBar.CloseButtonColorProperty, TuiColor.Black)
+            .Set(InfoBar.FocusedCloseButtonColorProperty, DosWhite));
+
+        t.Styles.Add(new Style(typeof(RatingControl))
+            .Set(RatingControl.StarColorProperty, DosYellow)
+            .Set(RatingControl.EmptyStarColorProperty, DosLightGray)
+            .Set(RatingControl.HoverStarColorProperty, DosWhite)
+            .Set(RatingControl.FocusedBackgroundProperty, TuiColor.Black));
+
+        t.Styles.Add(new Style(typeof(ActivityIndicator))
+            .Set(UIElement.ForegroundProperty, DosWhite));
 
         return t;
     }

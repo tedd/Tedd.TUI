@@ -4,6 +4,13 @@ namespace Tedd.TUI.Controls.Primitives;
 
 public class ToggleButton : ButtonBase
 {
+    public ToggleButton()
+    {
+        // Keyboard users reach a toggle with Tab, as in WPF. CheckBox, RadioButton and
+        // ToggleSwitch already opted in; a plain ToggleButton was skipped by Tab.
+        Focusable = true;
+    }
+
     public static readonly DependencyProperty IsCheckedProperty =
         DependencyProperty.Register("IsChecked", typeof(bool?), typeof(ToggleButton), false, bindsTwoWayByDefault: true);
 

@@ -26,6 +26,7 @@ public class CellGlyphTests
     [InlineData(0x2500)] [InlineData(0x2502)] [InlineData(0x250C)] [InlineData(0x2591)] [InlineData(0x2588)]
     [InlineData(0x25B2)] [InlineData(0x25BC)] [InlineData(0x25C4)] [InlineData(0x25BA)]
     [InlineData(0x2192)] [InlineData(0x2026)] [InlineData(0x20AC)] [InlineData(0x2264)]
+    [InlineData(0x2800)] [InlineData(0x280B)] [InlineData(0x28FF)] // braille, used by ActivityIndicator
     public void NarrowCharacters_PrintOneColumnWide(int code)
     {
         char c = (char)code;

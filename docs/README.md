@@ -50,13 +50,15 @@ terminal just as on every GUI host:
 
 ## Controls
 
-Border, Button, Canvas, CheckBox, CodeDocument, ComboBox, ContentControl, DataGrid,
-DialogBox, DockPanel, Expander, Grid, GridSplitter, GroupBox, Image, ItemsControl,
-ListBox, MarkdownView, MenuBar, MenuItem, PasswordBox, ProgressBar, RadioButton,
-ScrollBar, ScrollViewer, Separator, Slider, StackPanel, TabControl, TabItem, Table,
-TextBlock, TextBox, TextEditor, ToggleButton, TreeView, TreeViewItem, TuiWindow,
-UniformGrid, WrapPanel — plus WPF-style data binding, routed events, control templates
-and triggers.
+ActivityIndicator, Border, Button, Calendar, Canvas, CheckBox, CodeDocument, ComboBox,
+ContentControl, DataGrid, DatePicker, DialogBox, DockPanel, Expander, Grid, GridSplitter,
+GroupBox, Image, InfoBar, ItemsControl, Label, ListBox, MarkdownView, MenuBar, MenuItem,
+NumericUpDown, PasswordBox, Popup, ProgressBar, RadioButton, RatingControl, RepeatButton,
+ScrollBar, ScrollViewer, Separator, Slider, StackPanel, StatusBar, StatusBarItem,
+TabControl, TabItem, Table, TextBlock, TextBox, TextEditor, TimePicker, ToggleButton,
+ToggleSwitch, ToolTip, TreeView, TreeViewItem, TuiWindow, UniformGrid, Window, WrapPanel
+— plus WPF-style data binding, routed events, control templates, triggers, access keys
+(`Label`), tooltips (`ToolTipService`) and popups.
 
 ## Platform hosts
 

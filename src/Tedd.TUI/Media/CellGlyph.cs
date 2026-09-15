@@ -66,6 +66,7 @@ public static class CellGlyph
         if (c >= '\u20a0' && c <= '\u20bf') return true;     // currency symbols
         if (c >= '\u2100' && c <= '\u22ff') return true;     // letterlike symbols, number forms, arrows, mathematical operators
         if (c >= '\u2500' && c <= '\u25ff') return true;     // box drawing, block elements, geometric shapes
+        if (c >= '\u2800' && c <= '\u28ff') return true;     // braille patterns (spinners, sparklines)
         return false;
     }
 }

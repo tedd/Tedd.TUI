@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Collections;
 using System;
+using ToolTipControl = Tedd.TUI.Controls.ToolTip;
 
 namespace Tedd.TUI;
 
@@ -57,6 +58,10 @@ public class TuiWindow : UIElement
 
     protected override Size MeasureOverride(Size availableSize)
     {
+        // A tooltip whose delay ran out on the timer thread is shown here, on the thread that
+        // lays the window out, so only that thread ever touches the overlay list.
+        _toolTips?.OnLayout();
+
         if (Content != null)
         {
             Content.Measure(availableSize);
@@ -85,6 +90,11 @@ public class TuiWindow : UIElement
                 int x = Math.Max(0, (finalSize.Width - w) / 2);
                 int y = Math.Max(0, (finalSize.Height - h) / 2);
                 overlay.Arrange(new Rect(x, y, w, h));
+            }
+            else if (overlay is PopupRoot popupRoot)
+            {
+                // A popup follows its placement target, which may have moved or scrolled.
+                popupRoot.ArrangeInWindow(finalSize.Width, finalSize.Height);
             }
             else if (overlay is Window win)
             {
@@ -277,6 +287,22 @@ public class TuiWindow : UIElement
 
     private UIElement _focusedElement;
 
+    /// <summary>The element that has keyboard focus, or null.</summary>
+    internal UIElement? FocusedElement => _focusedElement;
+
+    private Point _lastPointer;
+
+    /// <summary>Where the last mouse event happened, in window cells.</summary>
+    internal Point LastPointerPosition => _lastPointer;
+
+    // The key whose press an access key consumed; its release is swallowed as well.
+    private ConsoleKey? _accessKeyUpPending;
+
+    private ToolTipController? _toolTips;
+
+    /// <summary>Shows and hides the tooltips of this window.</summary>
+    internal ToolTipController ToolTips => _toolTips ??= new ToolTipController(this);
+
     public override void OnPreviewMouseDown(MouseEventArgs e)
     {
         base.OnPreviewMouseDown(e);
@@ -291,6 +317,7 @@ public class TuiWindow : UIElement
             CloseMenusIfClickOutside(hit.Element);
             CloseComboBoxesIfClickOutside(hit.Element);
             CloseDatePickersIfClickOutside(hit.Element);
+            ClosePopupsIfOutside(hit.Element);
         }
     }
 
@@ -423,12 +450,251 @@ public class TuiWindow : UIElement
         CloseMenusIfFocusLost(element);
         CloseComboBoxesIfFocusLost(element);
         CloseDatePickersIfClickOutside(element);
+        ClosePopupsIfOutside(element);
 
         _focusedElement?.OnLostFocus();
         _focusedElement = element;
         _focusedElement?.OnGotFocus();
         return true;
     }
+
+    /// <summary>
+    /// The subtree keyboard focus stays in: the top-most visible overlay that claims the attention
+    /// of the user (a dialog, a window, a dropdown list), else the page. A popup belongs to the
+    /// page that declares it and a tooltip never takes focus, so neither is a scope of its own.
+    /// </summary>
+    private UIElement? GetFocusScopeRoot()
+    {
+        for (int i = _overlays.Count - 1; i >= 0; i--)
+        {
+            var overlay = _overlays[i];
+            if (overlay.Visibility && overlay is not PopupRoot && overlay is not ToolTipControl)
+                return overlay;
+        }
+
+        return Content;
+    }
+
+    /// <summary>
+    /// Handles Alt plus a letter or digit: focuses the target of the <see cref="Label"/> whose
+    /// access key it is. Labels that share a key take turns, one press each. False when no
+    /// visible, enabled label in the focus scope claims the key.
+    /// </summary>
+    private bool TryProcessAccessKey(KeyEventArgs e)
+    {
+        if ((e.Modifiers & ConsoleModifiers.Alt) == 0 || (e.Modifiers & ConsoleModifiers.Control) != 0)
+            return false;
+
+        char key = AccessKeyOf(e);
+        var scope = GetFocusScopeRoot();
+        if (key == '\0' || scope == null)
+            return false;
+
+        List<Label>? labels = null;
+        foreach (var element in GetVisualTree(scope))
+        {
+            if (element is Label { Target: { } target } label && label.AccessKey == key
+                && IsInteractive(label) && FindFocusableIn(target) != null)
+            {
+                (labels ??= new List<Label>()).Add(label);
+            }
+        }
+
+        if (labels == null)
+            return false;
+
+        int next = 0;
+        for (int i = 0; i < labels.Count; i++)
+        {
+            if (_focusedElement != null && IsLogicallyInside(_focusedElement, labels[i].Target!))
+            {
+                next = (i + 1) % labels.Count;
+                break;
+            }
+        }
+
+        return FocusAccessKeyTarget(labels[next].Target!);
+    }
+
+    private static char AccessKeyOf(KeyEventArgs e)
+    {
+        if (e.Key >= ConsoleKey.A && e.Key <= ConsoleKey.Z)
+            return (char)('A' + (e.Key - ConsoleKey.A));
+        if (e.Key >= ConsoleKey.D0 && e.Key <= ConsoleKey.D9)
+            return (char)('0' + (e.Key - ConsoleKey.D0));
+        if (e.Key >= ConsoleKey.NumPad0 && e.Key <= ConsoleKey.NumPad9)
+            return (char)('0' + (e.Key - ConsoleKey.NumPad0));
+        return char.IsLetterOrDigit(e.KeyChar) ? char.ToUpperInvariant(e.KeyChar) : '\0';
+    }
+
+    /// <summary>
+    /// Focuses <paramref name="target"/>, or the first focusable element inside it when the
+    /// target cannot take focus itself (a panel holding a text box, say). True when an element
+    /// took focus.
+    /// </summary>
+    internal bool FocusAccessKeyTarget(UIElement target)
+    {
+        var focusable = FindFocusableIn(target);
+        if (focusable == null)
+            return false;
+
+        SetFocus(focusable);
+        return true;
+    }
+
+    private UIElement? FindFocusableIn(UIElement container)
+    {
+        foreach (var element in GetVisualTree(container))
+        {
+            if (CanFocus(element))
+                return element;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Takes focus out of <paramref name="container"/> before it leaves the window: to
+    /// <paramref name="preferred"/> when that can take focus, else to the first focusable element
+    /// of the focus scope outside the container. Does nothing when focus is elsewhere.
+    /// </summary>
+    internal void MoveFocusOutOf(UIElement container, UIElement? preferred)
+    {
+        if (_focusedElement == null || !IsLogicallyInside(_focusedElement, container))
+            return;
+
+        UIElement? next = preferred != null && !IsLogicallyInside(preferred, container)
+            ? FindFocusableIn(preferred)
+            : null;
+
+        if (next == null && GetFocusScopeRoot() is { } scope)
+        {
+            foreach (var element in GetVisualTree(scope))
+            {
+                if (CanFocus(element) && !IsLogicallyInside(element, container))
+                {
+                    next = element;
+                    break;
+                }
+            }
+        }
+
+        SetFocusOrClear(next);
+    }
+
+    /// <summary>
+    /// Moves focus to the first focusable element after <paramref name="element"/> in Tab order,
+    /// wrapping around, for an element that is about to stop taking focus.
+    /// </summary>
+    internal void MoveFocusPast(UIElement element)
+    {
+        if (GetFocusScopeRoot() is not { } scope)
+            return;
+
+        UIElement? first = null;
+        UIElement? next = null;
+        bool passed = false;
+        foreach (var candidate in GetVisualTree(scope))
+        {
+            if (ReferenceEquals(candidate, element))
+            {
+                passed = true;
+                continue;
+            }
+
+            if (!CanFocus(candidate) || IsLogicallyInside(candidate, element))
+                continue;
+
+            if (passed)
+            {
+                next = candidate;
+                break;
+            }
+
+            first ??= candidate;
+        }
+
+        SetFocusOrClear(next ?? first);
+    }
+
+    private void SetFocusOrClear(UIElement? element)
+    {
+        if (element != null)
+        {
+            SetFocus(element);
+            return;
+        }
+
+        var old = _focusedElement;
+        _focusedElement = null;
+        old?.OnLostFocus();
+    }
+
+    /// <summary>
+    /// Closes every open light-dismiss popup (<see cref="Popup.StaysOpen"/> false) that
+    /// <paramref name="element"/>, the element clicked or about to take focus, lies outside of.
+    /// The placement target of a popup counts as inside, so a toggle button bound to
+    /// <see cref="Popup.IsOpen"/> closes the popup itself instead of reopening it.
+    /// </summary>
+    private void ClosePopupsIfOutside(UIElement? element)
+    {
+        List<PopupRoot>? outside = null;
+        foreach (var overlay in _overlays)
+        {
+            if (overlay is PopupRoot root && !root.Owner.StaysOpen
+                && !IsLogicallyInside(element, root)
+                && !(root.Owner.PlacementTarget is { } target && IsLogicallyInside(element, target)))
+            {
+                (outside ??= new List<PopupRoot>()).Add(root);
+            }
+        }
+
+        if (outside == null)
+            return;
+
+        foreach (var root in outside)
+            root.Owner.IsOpen = false;
+    }
+
+    /// <summary>Closes the top-most open light-dismiss popup. True when there was one.</summary>
+    private bool CloseTopLightDismissPopup()
+    {
+        for (int i = _overlays.Count - 1; i >= 0; i--)
+        {
+            if (_overlays[i] is PopupRoot root && !root.Owner.StaysOpen)
+            {
+                root.Owner.IsOpen = false;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// True when <paramref name="element"/> is <paramref name="container"/> or lies inside it.
+    /// Content of an overlay a control opened (a popup, a dropdown list, a submenu) counts as
+    /// inside the control that opened it.
+    /// </summary>
+    private static bool IsLogicallyInside(UIElement? element, UIElement container)
+    {
+        for (var current = element; current != null; current = LogicalParentOf(current))
+        {
+            if (ReferenceEquals(current, container))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static UIElement? LogicalParentOf(UIElement element) => element switch
+    {
+        PopupRoot root => root.Owner,
+        ComboBox.ComboBoxPopupBorder combo => combo.Owner,
+        DatePicker.DatePickerPopupBorder date => date.Owner,
+        MenuItem.MenuPopupBorder menu => menu.Owner,
+        _ => element.Parent,
+    };
 
     private UIElement _capturedElement;
     public UIElement? CapturedElement => _capturedElement;
@@ -518,7 +784,9 @@ public class TuiWindow : UIElement
         for (int i = _overlays.Count - 1; i >= 0; i--)
         {
             var overlay = _overlays[i];
-            if (overlay.Visibility)
+
+            // A tooltip never takes the pointer; the element beneath it does.
+            if (overlay.Visibility && overlay is not ToolTipControl)
             {
                 var hit = InputHitTestRecursive(overlay, x, y);
                 if (hit != null)
@@ -544,7 +812,9 @@ public class TuiWindow : UIElement
 
     private HitTestResult InputHitTestRecursive(UIElement element, int x, int y)
     {
-        if (!element.Visibility || !element.IsEnabled) return null;
+        // A Popup has nothing to hit where it is declared (its content is hit-tested in the
+        // overlay layer) and must not swallow clicks meant for siblings under its slot.
+        if (!element.Visibility || !element.IsEnabled || element is Popup) return null;
 
         // x and y are relative to element.Parent
 
@@ -619,6 +889,13 @@ public class TuiWindow : UIElement
 
         var hit = InputHitTest(e.GlobalX, e.GlobalY);
         UpdateMouseOver(hit?.Element, e.GlobalX, e.GlobalY);
+
+        _lastPointer = new Point(e.GlobalX, e.GlobalY);
+        if (e.RoutedEvent == UIElement.MouseMoveEvent)
+            ToolTips.OnPointerMoved(hit?.Element, e.GlobalX, e.GlobalY);
+        else
+            _toolTips?.Dismiss();
+
         if (hit == null)
             return;
 
@@ -674,6 +951,30 @@ public class TuiWindow : UIElement
 
     public void ProcessKey(KeyEventArgs e)
     {
+        bool keyDown = e.RoutedEvent == UIElement.KeyDownEvent;
+        if (keyDown)
+        {
+            // A key press hides the tooltip until the pointer moves to another element.
+            _toolTips?.Dismiss();
+
+            // Access keys are claimed before the focused control sees the key, so Alt+N moves
+            // focus instead of typing the letter into a focused text box.
+            if (TryProcessAccessKey(e))
+            {
+                _accessKeyUpPending = e.Key;
+                e.Handled = true;
+                return;
+            }
+        }
+        else if (e.RoutedEvent == UIElement.KeyUpEvent && _accessKeyUpPending == e.Key)
+        {
+            // The release belongs to the access key that consumed the press, not to the
+            // control that took focus in between.
+            _accessKeyUpPending = null;
+            e.Handled = true;
+            return;
+        }
+
         if (_focusedElement == null) return;
 
         // Two-phase event dispatch for WPF parity: Tunneling (Preview) then Bubbling
@@ -701,6 +1002,10 @@ public class TuiWindow : UIElement
 
         _focusedElement.RaiseEvent(e);
 
+        // An Escape no control handled closes the top-most light-dismiss popup.
+        if (!e.Handled && keyDown && e.Key == System.ConsoleKey.Escape && CloseTopLightDismissPopup())
+            e.Handled = true;
+
         // Bug: Tab navigation runs twice on Windows console (moving focus away immediately).
         // Root cause: ProcessKey is called for both KeyDown and KeyUp events, but does not check the event type before tabbing.
         // Fix: Restrict Tab navigation to KeyDown events only.
@@ -712,18 +1017,7 @@ public class TuiWindow : UIElement
     private void MoveFocus(int direction)
     {
         // If there is an active overlay (modal), restrict focus navigation to it.
-        // Use the top-most visible overlay.
-        UIElement rootForFocus = Content;
-
-        for (int i = _overlays.Count - 1; i >= 0; i--)
-        {
-            var overlay = _overlays[i];
-            if (overlay.Visibility)
-            {
-                rootForFocus = overlay;
-                break;
-            }
-        }
+        UIElement? rootForFocus = GetFocusScopeRoot();
 
         if (rootForFocus == null) return;
 
@@ -778,15 +1072,19 @@ public class TuiWindow : UIElement
     {
         if (element == null || !element.Focusable) return false;
 
-        // Descendants of a hidden or disabled container are not interactive even
-        // when their own local flags remain true.
-        UIElement? current = element;
-        while (current != null)
+        return IsInteractive(element);
+    }
+
+    /// <summary>
+    /// False when the element or any ancestor is hidden or disabled: descendants of such a
+    /// container are not interactive even when their own local flags remain true.
+    /// </summary>
+    private static bool IsInteractive(UIElement element)
+    {
+        for (UIElement? current = element; current != null; current = current.Parent)
         {
             if (!current.IsEnabled || !current.Visibility)
                 return false;
-
-            current = current.Parent;
         }
 
         return true;
@@ -875,6 +1173,12 @@ public class TuiWindow : UIElement
 
                             if (content != null) _stack.Push((content, false));
                         }
+                    }
+                    else if (current is Popup { OpenRoot: { } popupRoot })
+                    {
+                        // The content of an open popup lives in the overlay layer but belongs to
+                        // the page: it follows the popup in Tab order.
+                        _stack.Push((popupRoot, false));
                     }
                     else
                     {
