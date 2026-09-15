@@ -24,6 +24,7 @@ public class TuiTheme
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         Name = name;
+        _buildMergedStyle = BuildMergedStyle;
     }
 
     /// <summary>Display name of the theme ("Dark", "TurboPascal", ...).</summary>
@@ -41,6 +42,10 @@ public class TuiTheme
     // Per-element-type merged setter tables. A null entry is a cached miss so types
     // with no styles stay a single lookup on the GetValue fall-through path.
     private readonly ConcurrentDictionary<Type, Dictionary<DependencyProperty, object?>?> _mergedStyleCache = new();
+
+    // BuildMergedStyle bound once. Handing the method group to GetOrAdd allocated a new
+    // delegate on every lookup, and a lookup runs for most property reads.
+    private readonly Func<Type, Dictionary<DependencyProperty, object?>?> _buildMergedStyle;
 
     /// <summary>Creates a style for <paramref name="targetType"/>, adds it, and returns it.</summary>
     public Style StyleFor(Type targetType)
@@ -68,7 +73,7 @@ public class TuiTheme
     /// </summary>
     internal bool TryGetStyleValue(Type type, DependencyProperty dp, out object? value)
     {
-        var merged = _mergedStyleCache.GetOrAdd(type, BuildMergedStyle);
+        var merged = _mergedStyleCache.GetOrAdd(type, _buildMergedStyle);
         if (merged != null && merged.TryGetValue(dp, out value))
             return true;
 

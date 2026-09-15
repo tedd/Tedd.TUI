@@ -56,35 +56,52 @@ public class DependencyObject : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
+    // Intent: resolve a value in one pass up the inheritance chain.
+    // Why:
+    // - GetValue runs for nearly every property a control reads while it measures and renders.
+    //   An inherited property (Foreground, DataContext) read n levels below where it is set used
+    //   to repeat the whole lookup n times through recursion: two trigger-table probes, a local
+    //   probe, an AsyncLocal read of ThemeManager.Current and a theme lookup, per level.
+    // - The walk now reads the theme once per call, skips the trigger tables of an element
+    //   with no active trigger, and climbs the chain in a loop.
+    // Constraints/Invariants:
+    // - Precedence per level is unchanged: a local value set while a trigger is active, then
+    //   the trigger, then the local value, then the theme style for that level's own type, then
+    //   the parent for inherited properties, then the registered default.
+    // - Probing the override set only when a trigger value exists is exact: without a trigger
+    //   value for dp, the override probe could only return the local value the local probe
+    //   returns anyway.
+    // Verification: src/Tedd.TUI.Archive.Tests/DependencyObjectParityTests.cs runs this against
+    // DependencyObjectLegacy; src/Tedd.TUI.Benchmarks/DependencyObjectGetValueBenchmark.cs times both.
     public object? GetValue(DependencyProperty dp)
     {
-        // A local value explicitly set while a trigger is active takes highest precedence.
-        if (_localOverridesActiveTrigger.Contains(dp) && _localValues.TryGetValue(dp, out var overrideValue))
+        TuiTheme? theme = null;
+        DependencyObject current = this;
+        while (true)
         {
-            return overrideValue;
+            if (current._triggerValues.Count != 0 && current._triggerValues.TryGetValue(dp, out var triggerValue))
+            {
+                // A local value set while the trigger was active takes precedence over it.
+                if (current._localOverridesActiveTrigger.Contains(dp) && current._localValues.TryGetValue(dp, out var overrideValue))
+                    return overrideValue;
+
+                return triggerValue;
+            }
+
+            if (current._localValues.TryGetValue(dp, out var localValue))
+                return localValue;
+
+            // Theme style values rank below local and trigger values but above inheritance and
+            // registration defaults, matching WPF. Each ancestor resolves the style of its own type.
+            theme ??= ThemeManager.Current;
+            if (theme.TryGetStyleValue(current.GetType(), dp, out var themeValue))
+                return themeValue;
+
+            if (!dp.IsInherited || current.InheritanceParent is not { } parent)
+                return dp.DefaultValue;
+
+            current = parent;
         }
-        // Active trigger values take precedence over pre-existing local values.
-        if (_triggerValues.TryGetValue(dp, out var triggerValue))
-        {
-            return triggerValue;
-        }
-        if (_localValues.TryGetValue(dp, out var localValue))
-        {
-            return localValue;
-        }
-        // Theme style values rank below local/trigger values but above inheritance and
-        // registration defaults, matching WPF's precedence for theme styles. Inherited
-        // properties still resolve theme styles of ancestors naturally because the
-        // parent walk re-enters GetValue on each ancestor.
-        if (ThemeManager.Current.TryGetStyleValue(GetType(), dp, out var themeValue))
-        {
-            return themeValue;
-        }
-        if (dp.IsInherited && InheritanceParent != null)
-        {
-            return InheritanceParent.GetValue(dp);
-        }
-        return dp.DefaultValue;
     }
 
     public void SetValue(DependencyProperty dp, object? value)
