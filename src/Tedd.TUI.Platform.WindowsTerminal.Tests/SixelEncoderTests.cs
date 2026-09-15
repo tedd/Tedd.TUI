@@ -1,15 +1,7 @@
-using System.Text;
-using Xunit;
-using Tedd.TUI;
-using Tedd.TUI.Platform.LinuxTerminal;
-using Tedd.TUI.Platform.WindowsTerminal;
+namespace Tedd.TUI.Platform.WindowsTerminal.Tests;
 
-namespace Tedd.TUI.Tests;
-
-public class ImageProtocolEncoderTests
+public class SixelEncoderTests
 {
-    private static readonly byte[] PngBytes = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x01, 0x02, 0x03 };
-
     [Fact]
     public void SixelEncoder_WrapsPayloadInDecPm()
     {
@@ -68,50 +60,17 @@ public class ImageProtocolEncoderTests
     }
 
     [Fact]
-    public void KittyEncoder_EmitsChunkedBase64()
+    public void SixelEncoder_DelegatesToTheSharedCore()
     {
-        var encoder = new KittyGraphicsEncoder();
-        var encoded = encoder.Encode(new GraphicPlacement
+        var placement = new GraphicPlacement
         {
-            ImageData = PngBytes,
-            CharWidth = 4,
-            CharHeight = 2,
-        });
+            Pixels = new byte[] { 255, 0, 0, 255, 0, 0, 255, 255 },
+            PixelWidth = 2,
+            PixelHeight = 1,
+            CharWidth = 1,
+            CharHeight = 1,
+        };
 
-        Assert.StartsWith("\x1b_G", encoded);
-        Assert.EndsWith("\x1b\\", encoded);
-        Assert.Contains("a=T,f=100", encoded);
-        Assert.Contains("c=4", encoded);
-        Assert.Contains("r=2", encoded);
-        Assert.Contains(System.Convert.ToBase64String(PngBytes), encoded);
-        Assert.Equal("kitty", encoder.Protocol);
-    }
-
-    [Fact]
-    public void KittyEncoder_NoBytes_ReturnsEmpty()
-    {
-        var encoded = new KittyGraphicsEncoder().Encode(new GraphicPlacement());
-        Assert.Equal(string.Empty, encoded);
-    }
-
-    [Fact]
-    public void ITerm2Encoder_EmitsInlineEscape()
-    {
-        var encoder = new ITerm2InlineEncoder();
-        var encoded = encoder.Encode(new GraphicPlacement
-        {
-            ImageData = PngBytes,
-            CharWidth = 10,
-            CharHeight = 5,
-            MediaType = "image/png",
-        });
-
-        Assert.StartsWith("\x1b]1337;File=inline=1", encoded);
-        Assert.EndsWith("\x07", encoded);
-        Assert.Contains("width=10", encoded);
-        Assert.Contains("height=5", encoded);
-        Assert.Contains("type=image/png", encoded);
-        Assert.Contains(System.Convert.ToBase64String(PngBytes), encoded);
-        Assert.Equal("iterm2", encoder.Protocol);
+        Assert.Equal(SixelEncoderCore.Encode(placement), new SixelEncoder().Encode(placement));
     }
 }

@@ -123,4 +123,37 @@ public class TuiSkiaHostInputTests
         Assert.Equal((9, 3), host.ToCell(100000f, 100000f));
         Assert.Equal((1, 1), host.ToCell(host.CellWidth * 1.5f, host.CellHeight * 1.5f));
     }
+
+    [Fact]
+    public void EnterKey_ClicksTheFocusedButton()
+    {
+        var button = new Button { Content = "OK" };
+        int clicks = 0;
+        button.Click += (_, _) => clicks++;
+        using var host = new TuiSkiaHost();
+        host.SetContent(new TuiWindow { Content = button });
+        using var _ = host.RenderToImage(20, 5); // the first frame gives the button initial focus
+        Assert.True(button.IsFocused);
+
+        // ButtonBase arms on KeyDown and clicks on KeyUp; one ProcessKey delivers both.
+        host.ProcessKey(ConsoleKey.Enter);
+
+        Assert.Equal(1, clicks);
+        Assert.False(button.IsPressed);
+    }
+
+    [Fact]
+    public void SentSpace_ClicksTheFocusedCheckBox()
+    {
+        var checkBox = new CheckBox { Content = "Agree" };
+        using var host = new TuiSkiaHost();
+        host.SetContent(new TuiWindow { Content = checkBox });
+        using var _ = host.RenderToImage(20, 5);
+        Assert.True(checkBox.IsFocused);
+
+        host.SendText(" ");
+
+        Assert.True(checkBox.IsChecked);
+        Assert.False(checkBox.IsPressed);
+    }
 }

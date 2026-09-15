@@ -330,12 +330,25 @@ public class Table : UIElement
     {
         foreach (var col in Columns) col.ActualWidth = 0;
 
+        // Intent: a table fills the width it is offered, unless that offer is unbounded.
+        // Why:
+        // - A stacking or scrolling parent (a FlowDocument under a horizontally scrollable
+        //   Border, a horizontal StackPanel) offers int.MaxValue. Reporting that back made
+        //   the surrounding document int.MaxValue cells wide, so every markdown document
+        //   with a table went blank inside a Border with Auto scrollbars in both axes.
+        // - With no frame to fill, star columns have nothing to share out; they size to
+        //   their content like Auto columns, and the table's width is the sum of its parts.
+        bool unboundedWidth = LayoutExtent.IsInfinite(availableSize.Width);
+        bool SizesToContent(TableColumn column) =>
+            column.Width.GridUnitType == GridUnitType.Auto ||
+            (unboundedWidth && column.Width.GridUnitType == GridUnitType.Star);
+
         if (ShowHeader)
         {
             for (int i = 0; i < Columns.Count; i++)
             {
                 var col = Columns[i];
-                if (col.Width.GridUnitType == GridUnitType.Auto)
+                if (SizesToContent(col))
                 {
                     col.ActualWidth = Math.Max(col.ActualWidth, col.Header?.Length ?? 0);
                 }
@@ -345,12 +358,15 @@ public class Table : UIElement
         UpdateVisibleRows();
 
         int padding = ShowBorder ? 1 : 0;
-        int availableWidthForCols = Math.Max(0, availableSize.Width - 2 * padding);
+
         // Conservatively reserve a column when the vertical scrollbar might appear (Auto or
         // Visible). Skipping the reservation for Auto would risk star columns spilling past
         // the viewport on the frame the scrollbar first becomes visible. Disabled means we
         // can use the full width for columns.
-        if (_scrollViewer.VerticalScrollBarVisibility != ScrollBarVisibility.Disabled) availableWidthForCols--;
+        int scrollBarReserve = _scrollViewer.VerticalScrollBarVisibility != ScrollBarVisibility.Disabled ? 1 : 0;
+        int availableWidthForCols = unboundedWidth
+            ? LayoutExtent.Infinite
+            : Math.Max(0, availableSize.Width - 2 * padding - scrollBarReserve);
 
         foreach (var child in _rowStack.Children)
         {
@@ -361,7 +377,7 @@ public class Table : UIElement
                 for (int j = 0; j < Columns.Count && j < row.Cells.Count; j++)
                 {
                     var col = Columns[j];
-                    if (col.Width.GridUnitType == GridUnitType.Auto)
+                    if (SizesToContent(col))
                     {
                         col.ActualWidth = Math.Max(col.ActualWidth, row.Cells[j].DesiredSize.Width);
                     }
@@ -387,7 +403,7 @@ public class Table : UIElement
         int separators = Math.Max(0, Columns.Count - 1);
         usedWidth += separators;
 
-        int remainingWidth = Math.Max(0, availableWidthForCols - usedWidth);
+        int remainingWidth = unboundedWidth ? 0 : Math.Max(0, availableWidthForCols - usedWidth);
 
         if (totalStars > 0 && remainingWidth > 0)
         {
@@ -407,11 +423,16 @@ public class Table : UIElement
         int verticalPadding = ShowBorder ? 2 : 0;
 
         int bodyHeight = Math.Max(0, availableSize.Height - headerBlockHeight - footerHeight - verticalPadding);
-        int svWidth = Math.Max(0, availableSize.Width - 2 * padding);
+
+        // Unbounded: the table is exactly as wide as its columns, their separators, the
+        // border and the reserved scrollbar column. Bounded: it fills the offer.
+        int naturalWidth = usedWidth + 2 * padding + scrollBarReserve;
+        int tableWidth = unboundedWidth ? naturalWidth : availableSize.Width;
+        int svWidth = Math.Max(0, tableWidth - 2 * padding);
 
         _scrollViewer.Measure(new Size(svWidth, bodyHeight));
 
-        return new Size(availableSize.Width, verticalPadding + headerBlockHeight + _scrollViewer.DesiredSize.Height + footerHeight);
+        return new Size(tableWidth, verticalPadding + headerBlockHeight + _scrollViewer.DesiredSize.Height + footerHeight);
     }
 
     /// <inheritdoc/>

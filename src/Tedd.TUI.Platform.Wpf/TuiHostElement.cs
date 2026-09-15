@@ -163,6 +163,7 @@ public class TuiHostElement : FrameworkElement
     {
         var host = (TuiHostElement)d;
         host._typeface = null;
+        host._glyphCache.Clear();
         host.MeasureCell();
         host.InvalidateVisual();
     }
@@ -171,6 +172,7 @@ public class TuiHostElement : FrameworkElement
     {
         base.OnDpiChanged(oldDpi, newDpi);
         _pixelsPerDip = newDpi.PixelsPerDip;
+        _glyphCache.Clear();
         MeasureCell();
         InvalidateVisual();
     }
@@ -310,15 +312,17 @@ public class TuiHostElement : FrameworkElement
 
             buffer = new VirtualBuffer(Columns, Rows) { Graphics = new List<GraphicPlacement>() };
             window.Render(buffer, 0, 0);
+
+            // Painting stays inside the guard too: a malformed bitmap placement (a Pixels
+            // buffer shorter than PixelWidth * PixelHeight * 4) throws out of BitmapSource
+            // and must not take the visual tree down either.
+            DrawBuffer(dc, buffer);
         }
         catch (Exception ex)
         {
             // Never take down the WPF visual tree (or the XAML designer) on a TUI error.
             DrawErrorText(dc, ex.ToString(), width);
-            return;
         }
-
-        DrawBuffer(dc, buffer);
     }
 
     private void DrawBuffer(DrawingContext dc, VirtualBuffer buffer)
@@ -346,7 +350,12 @@ public class TuiHostElement : FrameworkElement
             }
         }
 
-        // Pass 2: text runs (adjacent cells with the same foreground collapse into one FormattedText).
+        // Pass 2: text. Adjacent ASCII cells with the same foreground collapse into one
+        // FormattedText: every ASCII glyph of a monospace face advances by exactly the cell
+        // width the "W" probe measured, so such a run stays on the grid. Anything else
+        // (box drawing, CJK, emoji, symbols) may come from a fallback face with a different
+        // advance, so it is placed one glyph per cell; drawn as part of a run it drifted the
+        // rest of the row to the right, across the scrollbar column and out of the grid.
         var sb = new System.Text.StringBuilder(cols);
         for (int y = 0; y < rows; y++)
         {
@@ -362,12 +371,19 @@ public class TuiHostElement : FrameworkElement
                 }
 
                 var fg = cell.Foreground;
+                if (!IsRunSafe(cell.Character))
+                {
+                    dc.DrawText(GetGlyph(cell.Character, fg), new System.Windows.Point(x * _cellWidth, y * _cellHeight));
+                    x++;
+                    continue;
+                }
+
                 int runStart = x;
                 sb.Clear();
                 while (x < cols)
                 {
                     var c = cells[rowStart + x];
-                    if (c.Foreground.Packed != fg.Packed || c.Character == '\0')
+                    if (c.Foreground.Packed != fg.Packed || c.Character == '\0' || !IsRunSafe(c.Character))
                         break;
                     sb.Append(c.Character);
                     x++;
@@ -380,7 +396,9 @@ public class TuiHostElement : FrameworkElement
             }
         }
 
-        // Pass 3: bitmap graphics composited over the grid.
+        // Pass 3: bitmap graphics composited over the grid. A placement the clip stack cut
+        // (an image scrolled partly out of a viewport) is cropped to its visible cells; the
+        // image keeps its full rectangle so it is cropped rather than squashed.
         if (buffer.Graphics is { Count: > 0 })
         {
             foreach (var placement in buffer.Graphics)
@@ -388,11 +406,42 @@ public class TuiHostElement : FrameworkElement
                 var bitmap = ResolveBitmap(placement);
                 if (bitmap == null)
                     continue;
-                dc.DrawImage(bitmap, new System.Windows.Rect(
+
+                var dest = new System.Windows.Rect(
                     placement.CharX * _cellWidth, placement.CharY * _cellHeight,
-                    placement.CharWidth * _cellWidth, placement.CharHeight * _cellHeight));
+                    placement.CharWidth * _cellWidth, placement.CharHeight * _cellHeight);
+
+                if (placement.IsClipped)
+                {
+                    dc.PushClip(new RectangleGeometry(new System.Windows.Rect(
+                        placement.ClipCharX * _cellWidth, placement.ClipCharY * _cellHeight,
+                        placement.ClipCharWidth * _cellWidth, placement.ClipCharHeight * _cellHeight)));
+                    dc.DrawImage(bitmap, dest);
+                    dc.Pop();
+                }
+                else
+                {
+                    dc.DrawImage(bitmap, dest);
+                }
             }
         }
+    }
+
+    /// <summary>Printable ASCII: guaranteed to come from the monospace face at the probed advance.</summary>
+    private static bool IsRunSafe(char c) => c >= ' ' && c < '\x7f';
+
+    private readonly Dictionary<(char, uint), FormattedText> _glyphCache = new();
+
+    /// <summary>A single glyph drawn by itself; cached because box-drawing frames repeat the same few.</summary>
+    private FormattedText GetGlyph(char c, TuiColor color)
+    {
+        if (_glyphCache.TryGetValue((c, color.Packed), out var glyph))
+            return glyph;
+        glyph = new FormattedText(
+            c.ToString(), CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+            _typeface!, FontSize, GetBrush(color), _pixelsPerDip);
+        _glyphCache[(c, color.Packed)] = glyph;
+        return glyph;
     }
 
     private void DrawErrorText(DrawingContext dc, string message, double width)
@@ -583,13 +632,24 @@ public class TuiHostElement : FrameworkElement
         if (mapped == null)
             return;
 
-        _window.ProcessKey(new KeyEventArgs
-        {
-            Key = mapped.Value,
-            KeyChar = '\0',
-            Modifiers = modifiers
-        });
+        SendKeyPress(mapped.Value, '\0', modifiers);
         e.Handled = true;
+    }
+
+    // Intent: deliver a key press as the KeyDown/KeyUp pair the control library is written against.
+    // Why:
+    // - ButtonBase (Button, CheckBox, RadioButton, ToggleSwitch) arms on KeyDown and clicks on
+    //   KeyUp (ClickMode.Release), which is what the terminal backends deliver. Forwarding only
+    //   KeyDown left Enter and Space pressing a hosted button forever without ever clicking it.
+    // - The pair is synthesized rather than taken from WPF's KeyUp so that text input (which has
+    //   no key-up of its own) and auto-repeat behave exactly like a terminal.
+    // Verification: src/Tedd.TUI.Platform.Wpf.Tests/TuiHostElementKeyboardTests.cs
+    private void SendKeyPress(ConsoleKey key, char keyChar, ConsoleModifiers modifiers)
+    {
+        var window = _window;
+        if (window == null) return;
+        window.ProcessKey(new KeyEventArgs(UIElement.KeyDownEvent) { Key = key, KeyChar = keyChar, Modifiers = modifiers });
+        window.ProcessKey(new KeyEventArgs(UIElement.KeyUpEvent) { Key = key, KeyChar = keyChar, Modifiers = modifiers });
     }
 
     protected override void OnTextInput(WpfTextCompositionEventArgs e)
@@ -605,12 +665,7 @@ public class TuiHostElement : FrameworkElement
             if (c < ' ' || c == '\x7f')
                 continue;
 
-            _window.ProcessKey(new KeyEventArgs
-            {
-                Key = WpfKeyMapper.MapChar(c),
-                KeyChar = c,
-                Modifiers = WpfKeyMapper.MapModifiers(WpfKeyboard.Modifiers)
-            });
+            SendKeyPress(WpfKeyMapper.MapChar(c), c, WpfKeyMapper.MapModifiers(WpfKeyboard.Modifiers));
         }
         e.Handled = true;
     }

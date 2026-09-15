@@ -164,7 +164,7 @@ public class MouseWheelTests
     }
 
     [Fact]
-    public void Wheel_HorizontalOnlyViewer_ScrollsHorizontally()
+    public void Wheel_HorizontalOnlyViewer_LeavesAPlainWheelToItsAncestors_AndScrollsOnShiftWheel()
     {
         var wide = new TextBlock { Text = new string('x', 30) + "END" };
         var sv = new ScrollViewer
@@ -175,10 +175,66 @@ public class MouseWheelTests
         };
         var host = new ControlTestHost(sv, 20, 4);
 
+        // A plain wheel is a vertical gesture; a surface with no vertical range passes it
+        // on unhandled so the page around it can scroll instead.
         Assert.Equal(0, sv.HorizontalOffset);
-        host.MouseWheel(5, 1, -Notch);
+        var plain = host.MouseWheel(5, 1, -Notch);
+        Assert.Equal(0, sv.HorizontalOffset);
+        Assert.False(plain.Handled);
+
+        // Shift turns the wheel sideways.
+        host.MouseWheel(5, 1, -Notch, ConsoleModifiers.Shift);
         Assert.Equal(3, sv.HorizontalOffset);
-        host.MouseWheel(5, 1, Notch);
+        host.MouseWheel(5, 1, Notch, ConsoleModifiers.Shift);
         Assert.Equal(0, sv.HorizontalOffset);
+    }
+
+    [Fact]
+    public void Wheel_HorizontalOnlyViewerInsideAPage_ScrollsThePageNotTheViewer()
+    {
+        var wide = new ScrollViewer
+        {
+            Content = new TextBlock { Text = new string('x', 60) + "END" },
+            Height = 3,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Visible
+        };
+        var page = new StackPanel();
+        for (int i = 0; i < 10; i++) page.AddChild(new TextBlock { Text = "line " + i });
+        page.AddChild(wide);
+        for (int i = 10; i < 20; i++) page.AddChild(new TextBlock { Text = "line " + i });
+        var outer = new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Visible };
+        var host = new ControlTestHost(outer, 30, 12);
+
+        var at = wide.PointToScreen(new Point(0, 0));
+        host.MouseWheel(at.X + 3, at.Y + 1, -Notch);
+
+        Assert.Equal(3, outer.VerticalOffset);
+        Assert.Equal(0, wide.HorizontalOffset);
+    }
+
+    [Fact]
+    public void Wheel_OverAHorizontalScrollBar_IsStillAVerticalGestureForThePage()
+    {
+        var bar = new ScrollBar { Orientation = Orientation.Horizontal, Minimum = 0, Maximum = 100, ViewportSize = 10, Width = 20, Height = 1 };
+        var page = new StackPanel();
+        for (int i = 0; i < 10; i++) page.AddChild(new TextBlock { Text = "line " + i });
+        page.AddChild(bar);
+        for (int i = 10; i < 20; i++) page.AddChild(new TextBlock { Text = "line " + i });
+        var outer = new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Visible };
+        var host = new ControlTestHost(outer, 30, 12);
+
+        var at = bar.PointToScreen(new Point(0, 0));
+        host.MouseWheel(at.X + 5, at.Y, -Notch);
+
+        Assert.Equal(0, bar.Value);
+        Assert.Equal(3, outer.VerticalOffset);
+
+        // Shift+wheel is the sideways gesture, and that one the bar takes.
+        at = bar.PointToScreen(new Point(0, 0));
+        host.MouseWheel(at.X + 5, at.Y, -Notch, ConsoleModifiers.Shift);
+
+        Assert.Equal(3, bar.Value);
+        Assert.Equal(3, outer.VerticalOffset);
     }
 }

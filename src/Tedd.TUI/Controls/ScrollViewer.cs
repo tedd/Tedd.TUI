@@ -565,13 +565,16 @@ public class ScrollViewer : UIElement
         if (e.Handled) return;
 
         // Wheel over content (a wheel over one of our scrollbars is handled by the bar
-        // itself before bubbling here). Vertical scrolling wins when both axes can
-        // scroll; a viewer with nothing to scroll lets the event bubble so a nested
-        // viewer's ancestor can take it.
+        // itself before bubbling here). A plain wheel scrolls vertically and Shift+wheel
+        // scrolls horizontally, as on the desktop and in browsers. A viewer that cannot
+        // scroll along the requested axis leaves the event unhandled so an enclosing
+        // surface can take it: a fenced code block that only overflows sideways must not
+        // trap the wheel and pin the page underneath the pointer.
+        bool sideways = (e.Modifiers & ConsoleModifiers.Shift) != 0;
         ScrollBar? target = null;
-        if (_showVertical && _verticalScrollBar.Maximum > _verticalScrollBar.Minimum)
+        if (!sideways && _showVertical && _verticalScrollBar.Maximum > _verticalScrollBar.Minimum)
             target = _verticalScrollBar;
-        else if (_showHorizontal && _horizontalScrollBar.Maximum > _horizontalScrollBar.Minimum)
+        else if (sideways && _showHorizontal && _horizontalScrollBar.Maximum > _horizontalScrollBar.Minimum)
             target = _horizontalScrollBar;
 
         if (target == null) return;

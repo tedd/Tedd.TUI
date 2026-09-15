@@ -225,4 +225,25 @@ public class BlazorInputManagerTests
         Assert.True(captured.HasFlag(ConsoleModifiers.Control));
         Assert.False(captured.HasFlag(ConsoleModifiers.Alt));
     }
+
+    [Fact]
+    public void QueueKey_DeliversAPressAsKeyDownAndKeyUp_SoAButtonClicks()
+    {
+        var button = new Button { Content = "OK" };
+        int clicks = 0;
+        button.Click += (_, _) => clicks++;
+        var window = new TuiWindow { Content = button };
+        window.Measure(new Size(10, 3));
+        window.Arrange(new Rect(0, 0, 10, 3));
+        window.EnsureInitialFocus();
+        Assert.True(button.IsFocused);
+        var manager = new BlazorInputManager(window);
+
+        manager.QueueKey(new KeyboardEventArgs { Key = "Enter" }, isDown: true);
+        manager.ProcessInput();
+
+        // ButtonBase arms on KeyDown and clicks on KeyUp; a browser keydown delivers both.
+        Assert.Equal(1, clicks);
+        Assert.False(button.IsPressed);
+    }
 }

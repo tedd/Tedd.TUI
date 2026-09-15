@@ -184,15 +184,18 @@ public class TuiHostControl : AvControl
         int pixelHeight = Math.Max(1, (int)Math.Ceiling(bounds.Height * scale));
         (Columns, Rows) = surface.CellsForSize(pixelWidth, pixelHeight);
 
-        if (_controller.LoadError is { } error)
-        {
-            DrawError(context, error, bounds);
-            return;
-        }
-
         try
         {
+            // The window (and with it any XAML load error) is only resolved by the first
+            // frame, so render first and check for an error afterwards; checking before
+            // left bad markup showing as an empty black grid until something else repainted.
             var buffer = _controller.RenderFrame(Columns, Rows, surface.CreateCapabilities());
+
+            if (_controller.LoadError is { } error)
+            {
+                DrawError(context, error, bounds);
+                return;
+            }
 
             if (_bitmap == null || _bitmap.PixelSize.Width != pixelWidth || _bitmap.PixelSize.Height != pixelHeight)
             {

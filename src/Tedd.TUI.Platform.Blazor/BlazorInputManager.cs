@@ -52,14 +52,32 @@ public class BlazorInputManager
 
         var modifiers = GetModifiers(e);
 
-        var args = new KeyEventArgs
+        // Intent: deliver a key press as the KeyDown/KeyUp pair the control library is written against.
+        // Why:
+        // - ButtonBase (Button, CheckBox, RadioButton, ToggleSwitch) arms on KeyDown and clicks on
+        //   KeyUp (ClickMode.Release), which is what the terminal backends deliver. Queueing only
+        //   KeyDown left Enter and Space pressing a hosted button forever without clicking it.
+        // - The pair is synthesized from the browser's keydown (keyup is still ignored above) so
+        //   auto-repeat behaves exactly like a terminal and no press can get stuck.
+        // Verification: src/Tedd.TUI.Platform.Blazor.Tests/BlazorInputManagerTests.cs
+        var down = new KeyEventArgs(UIElement.KeyDownEvent)
+        {
+            Key = key,
+            KeyChar = keyChar,
+            Modifiers = modifiers
+        };
+        var up = new KeyEventArgs(UIElement.KeyUpEvent)
         {
             Key = key,
             KeyChar = keyChar,
             Modifiers = modifiers
         };
 
-        _eventQueue.Enqueue(() => _window.ProcessKey(args));
+        _eventQueue.Enqueue(() =>
+        {
+            _window.ProcessKey(down);
+            _window.ProcessKey(up);
+        });
         InputAvailable?.Invoke();
     }
 

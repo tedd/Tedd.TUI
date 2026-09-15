@@ -298,7 +298,7 @@ public class ComboBoxTests
     }
 
     [Fact]
-    public void Popup_SelectionChanged_ClosesDropdown()
+    public void Popup_KeyboardSelection_StaysOpenUntilEnterCommitsIt()
     {
         var window = new TuiWindow();
         var cb = new ComboBox();
@@ -316,13 +316,42 @@ public class ComboBoxTests
         Assert.NotNull(overlay);
         var popupListBox = overlay.Child as ListBox;
         Assert.NotNull(popupListBox);
+        Assert.True(popupListBox.IsFocused);
 
-        // Trigger selection change in the popup listbox
-        popupListBox.SelectedIndex = 1;
+        // Moving the highlight (arrows, or any non-pointer selection change) keeps the list open.
+        window.ProcessKey(new KeyEventArgs { Key = ConsoleKey.DownArrow });
+        window.ProcessKey(new KeyEventArgs { Key = ConsoleKey.DownArrow });
+        Assert.Equal(2, window.VisualChildrenCount);
+        Assert.Equal(1, popupListBox.SelectedIndex);
+        Assert.Equal(-1, cb.SelectedIndex);
 
-        // ComboBox dropdown should be closed
+        // Enter commits the highlighted item and closes the list.
+        window.ProcessKey(new KeyEventArgs { Key = ConsoleKey.Enter });
         Assert.Equal(1, window.VisualChildrenCount);
         Assert.Equal(1, cb.SelectedIndex);
+        Assert.True(cb.IsFocused);
+    }
+
+    [Fact]
+    public void Popup_Escape_DismissesWithoutChangingTheSelection()
+    {
+        var window = new TuiWindow();
+        var cb = new ComboBox();
+        cb.Items.Add("Item 1");
+        cb.Items.Add("Item 2");
+        cb.SelectedIndex = 0;
+        window.Content = cb;
+
+        window.Measure(new Size(80, 24));
+        window.Arrange(new Rect(0, 0, 80, 24));
+
+        cb.OnKeyDown(new KeyEventArgs { Key = ConsoleKey.Enter });
+        window.ProcessKey(new KeyEventArgs { Key = ConsoleKey.DownArrow });
+        window.ProcessKey(new KeyEventArgs { Key = ConsoleKey.Escape });
+
+        Assert.Equal(1, window.VisualChildrenCount);
+        Assert.Equal(0, cb.SelectedIndex);
+        Assert.True(cb.IsFocused);
     }
 
     [Fact]

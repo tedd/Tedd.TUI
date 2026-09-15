@@ -2,8 +2,9 @@ using Xunit;
 using Tedd.TUI;
 using Tedd.TUI.Platform.Console;
 
-namespace Tedd.TUI.Tests;
+namespace Tedd.TUI.Platform.Console.Tests;
 
+[Collection(TerminalEnvironmentCollection.Name)] // Load() and Refresh() read the process environment
 public class PlatformLoaderTests
 {
     [Fact]
@@ -38,5 +39,17 @@ public class PlatformLoaderTests
         var profile = new TerminalProfile { SupportsTrueColor = false };
         using var platform = new LegacyConsolePlatform(profile);
         Assert.Same(profile, platform.Profile);
+    }
+
+    [Fact]
+    public void PlatformLoader_WithoutTruecolorBackendsReferenced_FallsBackToLegacy()
+    {
+        // This test assembly references only Tedd.TUI.Platform.Console, so the loader's
+        // reflection lookup for the WindowsTerminal / LinuxTerminal assemblies must fail
+        // and it must hand out the legacy platform built from the probed profile.
+        using var platform = PlatformLoader.Load();
+
+        var legacy = Assert.IsType<LegacyConsolePlatform>(platform);
+        Assert.Same(TerminalProbe.Detect(), legacy.Profile);
     }
 }

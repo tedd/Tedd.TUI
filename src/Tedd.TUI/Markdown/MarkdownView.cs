@@ -141,6 +141,13 @@ public class MarkdownView : UIElement
     public override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
+
+        // A child that consumed the press (the code block's copy button, a hyperlink)
+        // owns the gesture. Starting a selection here would capture the mouse for this
+        // view, which re-targets hover to it and un-hovers the child before its next
+        // frame, so the copy button vanished the moment it was clicked.
+        if (e.Handled) return;
+
         Focus();
 
         // e.X/e.Y are local to this view, which is also the document's coordinate space.

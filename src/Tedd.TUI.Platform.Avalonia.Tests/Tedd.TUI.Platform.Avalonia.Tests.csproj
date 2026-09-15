@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <!-- xunit v3 test projects are executables (the in-process runner is the entry point). -->
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" Version="10.0.1">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.8.1" />
+    <!-- Avalonia.Headless.XUnit 12.1.0 is built against xunit v3 (xunit.v3.extensibility.core
+         3.2.2), which cannot share a project with xunit 2.x, so this project uses xunit.v3
+         rather than the xunit 2.9.3 the other host test projects reference. -->
+    <PackageReference Include="xunit.v3" Version="3.2.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <!-- Official Avalonia headless stack: the xunit adapter runs [AvaloniaFact] tests on a
+         headless dispatcher thread; Avalonia.Skia makes CaptureRenderedFrame produce real
+         pixels; FluentTheme gives the headless Window a template. -->
+    <PackageReference Include="Avalonia.Headless.XUnit" Version="12.1.0" />
+    <PackageReference Include="Avalonia.Skia" Version="12.1.0" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Tedd.TUI.Platform.Avalonia\Tedd.TUI.Platform.Avalonia.csproj" />
+    <ProjectReference Include="..\Tedd.TUI.Surface.Skia\Tedd.TUI.Surface.Skia.csproj" />
+    <ProjectReference Include="..\Tedd.TUI\Tedd.TUI.csproj" />
+  </ItemGroup>
+
+</Project>

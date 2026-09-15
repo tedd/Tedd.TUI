@@ -2,7 +2,7 @@ using System;
 using System.Text;
 using Tedd.TUI;
 
-namespace Tedd.TUI.Tests;
+namespace Tedd.TUI.Platform.Console.Tests;
 
 public class MockConsole : IConsole
 {

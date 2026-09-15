@@ -168,10 +168,12 @@ public abstract class Panel : UIElement
             int childW = child.RenderSize.Width;
             int childH = child.RenderSize.Height;
 
-            // Simple intersection test with current clip
+            // Simple intersection test with current clip. The far edges are computed in
+            // 64 bits: a child arranged to an unbounded extent (int.MaxValue) would otherwise
+            // wrap negative here and be culled as off-screen, leaving the panel blank.
             bool overlapsClip =
-                childX < clip.X + clip.Width && childX + childW > clip.X &&
-                childY < clip.Y + clip.Height && childY + childH > clip.Y;
+                childX < clip.X + clip.Width && (long)childX + childW > clip.X &&
+                childY < clip.Y + clip.Height && (long)childY + childH > clip.Y;
 
             if (overlapsClip)
             {

@@ -39,13 +39,18 @@ public class GridSplitter : Thumb
 
         const int splitterThickness = 1;
 
+        // The splitter spans the track it sits in. An unbounded offer (a stacking or
+        // scrolling parent) has no track to span, so it falls back to a single cell rather
+        // than reporting the offer as its length.
         if (direction == GridResizeDirection.Columns)
         {
             // Vertical splitter: fixed width, spans available height.
             width = splitterThickness;
             if (height <= 0)
             {
-                height = availableSize.Height > 0 ? availableSize.Height : 1;
+                height = availableSize.Height > 0 && !LayoutExtent.IsInfinite(availableSize.Height)
+                    ? availableSize.Height
+                    : 1;
             }
         }
         else
@@ -54,7 +59,9 @@ public class GridSplitter : Thumb
             height = splitterThickness;
             if (width <= 0)
             {
-                width = availableSize.Width > 0 ? availableSize.Width : 1;
+                width = availableSize.Width > 0 && !LayoutExtent.IsInfinite(availableSize.Width)
+                    ? availableSize.Width
+                    : 1;
             }
         }
 
@@ -249,13 +256,10 @@ public class GridSplitter : Thumb
             TuiColor bg = Background ?? TuiColor.DarkGray;
             TuiColor fg = Foreground;
 
-            for (int j = 0; j < RenderSize.Height; j++)
-            {
-                for (int i = 0; i < RenderSize.Width; i++)
-                {
-                    buffer.SetPixel(x + i, y + j, ' ', fg, bg);
-                }
-            }
+            // One clipped fill: the buffer intersects the rectangle with the clip and the
+            // surface before touching a cell, so the cost follows the visible area, not the
+            // arranged one.
+            buffer.FillRect(x, y, RenderSize.Width, RenderSize.Height, ' ', fg, bg);
         }
     }
 }

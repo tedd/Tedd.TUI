@@ -65,6 +65,13 @@ public class Grid : Panel
         foreach (ref var r in rowsSpan) r.ActualHeight = 0;
         foreach (ref var c in colsSpan) c.ActualWidth = 0;
 
+        // Star tracks share out whatever the frame leaves over. An unbounded offer (a
+        // stacking or scrolling parent) is not a frame: there is nothing to share, and
+        // handing out the offer made the grid int.MaxValue cells wide. As in WPF, star
+        // tracks then size to their content exactly like Auto tracks.
+        bool unboundedWidth = LayoutExtent.IsInfinite(availableSize.Width);
+        bool unboundedHeight = LayoutExtent.IsInfinite(availableSize.Height);
+
         // 2. Calculate Column Widths
         // 2a. Fixed Pixels
         foreach (ref var c in colsSpan)
@@ -86,7 +93,8 @@ public class Grid : Panel
             if (colSpan == 1)
             {
                 var col = colsSpan[colIdx];
-                if (col.Width.GridUnitType == GridUnitType.Auto)
+                if (col.Width.GridUnitType == GridUnitType.Auto ||
+                    (unboundedWidth && col.Width.GridUnitType == GridUnitType.Star))
                 {
                     // Measure with infinite width to get desired width
                     child.Measure(new Size(int.MaxValue, availableSize.Height));
@@ -95,10 +103,10 @@ public class Grid : Panel
             }
         }
 
-        // Apply Min/Max constraints for Auto/Pixel
+        // Apply Min/Max constraints for Auto/Pixel (and for Star when it sized to content)
         foreach (ref var c in colsSpan)
         {
-            if (c.Width.GridUnitType != GridUnitType.Star)
+            if (c.Width.GridUnitType != GridUnitType.Star || unboundedWidth)
             {
                 c.ActualWidth = Math.Max(c.MinWidth, Math.Min(c.MaxWidth, c.ActualWidth));
             }
@@ -120,7 +128,7 @@ public class Grid : Panel
                 totalStarsX += c.Width.Value;
         }
 
-        if (totalStarsX > 0)
+        if (totalStarsX > 0 && !unboundedWidth)
         {
             foreach (ref var c in colsSpan)
             {
@@ -157,7 +165,8 @@ public class Grid : Panel
             if (rowSpan == 1)
             {
                 var row = rowsSpan[rowIdx];
-                if (row.Height.GridUnitType == GridUnitType.Auto)
+                if (row.Height.GridUnitType == GridUnitType.Auto ||
+                    (unboundedHeight && row.Height.GridUnitType == GridUnitType.Star))
                 {
                     // Determine constrained width for this child
                     int colIdx = Math.Min(GetColumn(child), colsSpan.Length - 1);
@@ -172,10 +181,10 @@ public class Grid : Panel
             }
         }
 
-        // Apply Min/Max
+        // Apply Min/Max (and for Star when it sized to content)
         foreach (ref var r in rowsSpan)
         {
-            if (r.Height.GridUnitType != GridUnitType.Star)
+            if (r.Height.GridUnitType != GridUnitType.Star || unboundedHeight)
             {
                 r.ActualHeight = Math.Max(r.MinHeight, Math.Min(r.MaxHeight, r.ActualHeight));
             }
@@ -196,7 +205,7 @@ public class Grid : Panel
                 totalStarsY += r.Height.Value;
         }
 
-        if (totalStarsY > 0)
+        if (totalStarsY > 0 && !unboundedHeight)
         {
             foreach (ref var r in rowsSpan)
             {

@@ -1,9 +1,6 @@
 using System;
-using System.IO;
-using System.Text;
 using Xunit;
 using Tedd.TUI;
-using Tedd.TUI.Platform.LinuxTerminal;
 
 namespace Tedd.TUI.Tests;
 
@@ -109,26 +106,5 @@ public class ClipboardTests : IDisposable
         Clipboard.RegisterProvider(second);
 
         Assert.Same(first, Clipboard.Provider);
-    }
-
-    [Fact]
-    public void Osc52Clipboard_WritesEscapeSequenceAndIsWriteOnly()
-    {
-        var clipboard = new Osc52Clipboard();
-        var original = Console.Out;
-        var capture = new StringWriter();
-        try
-        {
-            Console.SetOut(capture);
-            clipboard.SetText("Hello");
-        }
-        finally
-        {
-            Console.SetOut(original);
-        }
-
-        var expectedPayload = Convert.ToBase64String(Encoding.UTF8.GetBytes("Hello"));
-        Assert.Equal($"\x1b]52;c;{expectedPayload}\x07", capture.ToString());
-        Assert.Null(clipboard.GetText());
     }
 }

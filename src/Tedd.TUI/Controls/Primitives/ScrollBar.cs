@@ -106,15 +106,24 @@ public class ScrollBar : UIElement
 
     public event EventHandler ValueChanged;
 
+    /// <summary>
+    /// The shortest bar that still works: two arrow cells and one track cell. Used as the
+    /// natural length when the offer along the bar's axis is unbounded (a bare ScrollBar in
+    /// a StackPanel), where echoing the offer would make the bar int.MaxValue cells long.
+    /// </summary>
+    public const int MinimumTrackLength = 3;
+
     protected override Size MeasureOverride(Size availableSize)
     {
         if (Orientation == Orientation.Vertical)
         {
-            return new Size(1, availableSize.Height);
+            int length = LayoutExtent.IsInfinite(availableSize.Height) ? MinimumTrackLength : availableSize.Height;
+            return new Size(1, length);
         }
         else
         {
-            return new Size(availableSize.Width, 1);
+            int length = LayoutExtent.IsInfinite(availableSize.Width) ? MinimumTrackLength : availableSize.Width;
+            return new Size(length, 1);
         }
     }
 
@@ -304,6 +313,13 @@ public class ScrollBar : UIElement
         base.OnMouseWheel(e);
         if (e.Handled) return;
         if (Maximum <= Minimum) return; // nothing to scroll; let an ancestor take the wheel
+
+        // A plain wheel is a vertical gesture and Shift+wheel a horizontal one, exactly as
+        // for ScrollViewer. A bar of the other orientation leaves the event to its
+        // ancestors: with the pointer resting on a code block's horizontal bar the page
+        // around it kept scrolling nowhere while the block crept sideways.
+        bool sideways = (e.Modifiers & ConsoleModifiers.Shift) != 0;
+        if ((Orientation == Orientation.Horizontal) != sideways) return;
 
         int notches = _wheelAccumulator.Add(e.Delta);
         if (notches != 0)

@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" Version="10.0.1">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.8.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <!-- Shared, internal test infrastructure compiled into this assembly: the control harness
+       from Tedd.TUI.Tests and the terminal helpers (VT stream parser, Console.Out capture,
+       shared scenes, render-output contract) from Tedd.TUI.Platform.Console.Tests. -->
+  <ItemGroup>
+    <Compile Include="..\Tedd.TUI.Tests\TestInfrastructure\ControlTestHost.cs" LinkBase="TestInfrastructure" />
+    <Compile Include="..\Tedd.TUI.Platform.Console.Tests\TestInfrastructure\Ansi.cs" LinkBase="TestInfrastructure" />
+    <Compile Include="..\Tedd.TUI.Platform.Console.Tests\TestInfrastructure\AnsiScreen.cs" LinkBase="TestInfrastructure" />
+    <Compile Include="..\Tedd.TUI.Platform.Console.Tests\TestInfrastructure\AnsiRenderOutputContract.cs" LinkBase="TestInfrastructure" />
+    <Compile Include="..\Tedd.TUI.Platform.Console.Tests\TestInfrastructure\ConsoleOutCapture.cs" LinkBase="TestInfrastructure" />
+    <Compile Include="..\Tedd.TUI.Platform.Console.Tests\TestInfrastructure\FrameDiff.cs" LinkBase="TestInfrastructure" />
+    <Compile Include="..\Tedd.TUI.Platform.Console.Tests\TestInfrastructure\PlatformFacts.cs" LinkBase="TestInfrastructure" />
+    <Compile Include="..\Tedd.TUI.Platform.Console.Tests\TestInfrastructure\Scenes.cs" LinkBase="TestInfrastructure" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Tedd.TUI.Platform.WindowsTerminal\Tedd.TUI.Platform.WindowsTerminal.csproj" />
+    <ProjectReference Include="..\Tedd.TUI.Platform.Console\Tedd.TUI.Platform.Console.csproj" />
+    <ProjectReference Include="..\Tedd.TUI\Tedd.TUI.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -3,7 +3,7 @@ using Tedd.TUI;
 using Tedd.TUI.Platform.Console;
 using Tedd.TUI.Tests.TestInfrastructure;
 
-namespace Tedd.TUI.Tests
+namespace Tedd.TUI.Platform.Console.Tests
 {
     // Exercises ConsoleInputManager's SGR mouse parsing end-to-end against a real
     // window, matching what a terminal sends under tracking modes 1002/1006.

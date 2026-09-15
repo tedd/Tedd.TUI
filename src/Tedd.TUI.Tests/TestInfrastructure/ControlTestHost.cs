@@ -70,6 +70,46 @@ internal sealed class ControlTestHost
         return buffer;
     }
 
+    /// <summary>
+    /// Re-runs measure and arrange at the host size. Every platform host does this before
+    /// each frame, so state that changes layout (an expander opening, a splitter drag, an
+    /// overlay being pushed) is only visible after it.
+    /// </summary>
+    public void Relayout()
+    {
+        Window.Measure(new Size(Width, Height));
+        Window.Arrange(new Rect(0, 0, Width, Height));
+    }
+
+    /// <summary>A full host frame: layout, then render.</summary>
+    public VirtualBuffer RenderFrame()
+    {
+        Relayout();
+        return Render();
+    }
+
+    /// <summary>The characters of one buffer row as a string.</summary>
+    public static string Row(VirtualBuffer buffer, int y)
+    {
+        var chars = new char[buffer.Width];
+        for (int x = 0; x < buffer.Width; x++)
+            chars[x] = buffer.GetPixel(x, y).Character;
+        return new string(chars);
+    }
+
+    /// <summary>Types printable text into the focused element, one key press per character.</summary>
+    public void Type(string text)
+    {
+        foreach (char c in text)
+        {
+            ConsoleKey key = char.IsAsciiLetter(c) ? ConsoleKey.A + (char.ToUpperInvariant(c) - 'A')
+                : char.IsAsciiDigit(c) ? ConsoleKey.D0 + (c - '0')
+                : c == ' ' ? ConsoleKey.Spacebar
+                : ConsoleKey.Packet;
+            PressKey(key, c);
+        }
+    }
+
     public MouseEventArgs MouseDown(int x, int y, ConsoleModifiers modifiers = 0) =>
         Mouse(UIElement.MouseDownEvent, x, y, modifiers);
 
@@ -92,13 +132,14 @@ internal sealed class ControlTestHost
         MouseF(UIElement.MouseUpEvent, x, y);
 
     /// <summary>Wheel rotation at a cell position; delta is WPF-style (±120 per notch).</summary>
-    public MouseWheelEventArgs MouseWheel(int x, int y, int delta)
+    public MouseWheelEventArgs MouseWheel(int x, int y, int delta, ConsoleModifiers modifiers = 0)
     {
         var args = new MouseWheelEventArgs
         {
             GlobalX = x,
             GlobalY = y,
-            Delta = delta
+            Delta = delta,
+            Modifiers = modifiers
         };
 
         Window.ProcessMouse(args);

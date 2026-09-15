@@ -95,10 +95,46 @@ public class ComboBox : Selector
         set => SetValue(PopupBorderColorProperty, value);
     }
 
+    // Set for the duration of a pointer press on the popup list; see Popup_SelectionChanged.
+    private bool _popupPointerGesture;
+    // The selection the dropdown opened with, restored when it is dismissed with Escape.
+    private int _selectionWhenOpened = -1;
+
     public ComboBox()
     {
         Focusable = true;
         _popupListBox = new ListBox();
+
+        // Intent: the open dropdown behaves like WPF's -- arrows move the highlight, Enter or
+        // a click commits, Escape dismisses.
+        // Why:
+        // - Committing on every SelectionChanged closed the list on the first arrow key, so
+        //   choosing the third item took three round trips of open, arrow, reopen.
+        // - A pointer press still commits at once: the tunnelling handler flags the gesture
+        //   before the list's own class handler moves the selection, and the bubbling one
+        //   clears it afterwards, so only pointer-driven selection changes close the list.
+        _popupListBox.AddHandler(UIElement.PreviewMouseDownEvent, new RoutedEventHandler((_, _) => _popupPointerGesture = true));
+        _popupListBox.AddHandler(UIElement.MouseDownEvent, new RoutedEventHandler((_, _) => _popupPointerGesture = false), handledEventsToo: true);
+        _popupListBox.AddHandler(UIElement.PreviewKeyDownEvent, new RoutedEventHandler(OnPopupPreviewKeyDown));
+    }
+
+    private void OnPopupPreviewKeyDown(object sender, RoutedEventArgs args)
+    {
+        if (!_isDroppedDown || args is not KeyEventArgs e) return;
+
+        switch (e.Key)
+        {
+            case ConsoleKey.Enter:
+            case ConsoleKey.Spacebar:
+                CloseDropdown();
+                e.Handled = true;
+                break;
+            case ConsoleKey.Escape:
+                _popupListBox.SelectedIndex = _selectionWhenOpened;
+                CloseDropdown();
+                e.Handled = true;
+                break;
+        }
     }
 
     /// <summary>
@@ -261,6 +297,7 @@ public class ComboBox : Selector
         _popupListBox.DisplayMemberPath = this.DisplayMemberPath;
         _popupListBox.ItemTemplate = this.ItemTemplate;
         _popupListBox.SelectedIndex = this.SelectedIndex;
+        _selectionWhenOpened = this.SelectedIndex;
 
         // Popup width matches ComboBox width, adjusted for border
         int contentWidth = Math.Max(0, RenderSize.Width - 2);
@@ -300,7 +337,9 @@ public class ComboBox : Selector
 
     private void Popup_SelectionChanged(object? sender, EventArgs e)
     {
-        CloseDropdown();
+        // Only a pointer pick commits here; keyboard moves keep the list open until Enter.
+        if (_popupPointerGesture)
+            CloseDropdown();
     }
 
     public void CloseDropdown(bool restoreFocus = true)

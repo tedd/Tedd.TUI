@@ -218,16 +218,46 @@ public class TabControl : Selector
         int headerHeight = 2;
 
         // Measure Content
+        UIElement? selectedContent = null;
         if (SelectedItem is TabItem ti && ti.Content is UIElement uie)
-        {
-            uie.Measure(new Size(w, Math.Max(0, h - headerHeight)));
-        }
+            selectedContent = uie;
         else if (SelectedItem is UIElement content)
+            selectedContent = content;
+
+        Size contentSize = default;
+        if (selectedContent != null)
         {
-            content.Measure(new Size(w, Math.Max(0, h - headerHeight)));
+            selectedContent.Measure(new Size(w, Math.Max(0, h - headerHeight)));
+            contentSize = selectedContent.DesiredSize;
         }
 
+        // A tab control fills the frame it is given, but an unbounded offer (a stacking or
+        // scrolling parent) is not a frame. There it sizes to its content the way a WPF
+        // TabControl does: the header strip plus the selected page, never the offer itself.
+        if (Width <= 0 && LayoutExtent.IsInfinite(availableSize.Width))
+            w = Math.Max(MeasureHeaderStripWidth(), contentSize.Width);
+        if (Height <= 0 && LayoutExtent.IsInfinite(availableSize.Height))
+            h = headerHeight + contentSize.Height;
+
         return new Size(w, h);
+    }
+
+    /// <summary>
+    /// Width of the header strip as <see cref="Render"/> lays it out: each header is padded
+    /// by one space on both sides and separated from the next by one cell.
+    /// </summary>
+    private int MeasureHeaderStripWidth()
+    {
+        int width = 0;
+        for (int i = 0; i < Items.Count; i++)
+        {
+            string headerText = Items[i] is TabItem ti
+                ? ti.Header?.ToString() ?? string.Empty
+                : GetItemText(Items[i]);
+            width += headerText.Length + 2;
+            if (i > 0) width++;
+        }
+        return width;
     }
 
     protected override void ArrangeOverride(Size finalSize)

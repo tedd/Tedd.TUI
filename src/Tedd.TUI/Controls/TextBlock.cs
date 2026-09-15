@@ -145,13 +145,27 @@ public class TextBlock : UIElement
 
         // Optimization: Replaced System.Text.StringBuilder with stackalloc Span<char> and ArrayPool<char>.
         // Time Complexity: O(N) where N is the length of the string line.
-        // Space Complexity: O(M) where M is the maxWidth, utilizing stack memory for normal cases (<= 2048).
-        // If maxWidth is extremely large, fallback to array to avoid StackOverflow, but TUI widths are typically < 1000.
+        // Space Complexity: O(min(M, N)) where M is the maxWidth and N the line length, utilizing
+        // stack memory for normal cases (<= 2048).
+        //
+        // Intent: size the scratch line by what can actually be emitted, not by the offer.
+        // Why:
+        // - A wrapped line is at most as long as its source line, so min(maxWidth, line.Length)
+        //   cells is all the scratch space a line ever needs.
+        // - Scrolling containers and horizontal stacks measure their children with an unbounded
+        //   width (int.MaxValue). Renting a buffer of that size threw OutOfMemoryException, so a
+        //   wrapping TextBlock inside a horizontal StackPanel or a horizontally scrollable
+        //   ScrollViewer took the whole application down on its first layout pass.
+        // Constraints/Invariants:
+        // - Every write below happens at an index < min(maxWidth, line.Length): a word is copied
+        //   only when currentLen + wordLen <= maxWidth, and it is a slice of the line.
+        // Verification: src/Tedd.TUI.Tests/UnboundedMeasureTests.cs
+        int scratchLength = Math.Min(maxWidth, line.Length);
         char[]? arrayPoolBuffer = null;
 
         try
         {
-            Span<char> current = maxWidth <= 2048 ? stackalloc char[maxWidth] : (arrayPoolBuffer = System.Buffers.ArrayPool<char>.Shared.Rent(maxWidth)).AsSpan(0, maxWidth);
+            Span<char> current = scratchLength <= 2048 ? stackalloc char[scratchLength] : (arrayPoolBuffer = System.Buffers.ArrayPool<char>.Shared.Rent(scratchLength)).AsSpan(0, scratchLength);
 
             int currentLen = 0;
             ReadOnlySpan<char> lineSpan = line.AsSpan();

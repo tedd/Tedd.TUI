@@ -149,9 +149,22 @@ public sealed class TuiSurfaceController
 
     // ---------------------------------------------------------------- input forwarding
 
+    // Intent: deliver a key press as the KeyDown/KeyUp pair the control library is written against.
+    // Why:
+    // - ButtonBase (Button, CheckBox, RadioButton, ToggleSwitch) arms on KeyDown and clicks on
+    //   KeyUp (ClickMode.Release), which is what the terminal backends deliver. Forwarding only
+    //   KeyDown left Enter and Space pressing a hosted button forever without ever clicking it,
+    //   on every Skia-backed host.
+    // - The pair is synthesized rather than taken from the toolkit's own key-up so that text
+    //   input (which has no key-up of its own) and auto-repeat behave exactly like a terminal.
+    // Verification: Skia, SDL2, Avalonia host tests press Enter on a hosted Button.
+    /// <summary>Forwards one key press (KeyDown followed by KeyUp) to the hosted window.</summary>
     public void ProcessKey(ConsoleKey key, char keyChar, ConsoleModifiers modifiers)
     {
-        _window?.ProcessKey(new KeyEventArgs { Key = key, KeyChar = keyChar, Modifiers = modifiers });
+        var window = _window;
+        if (window == null) return;
+        window.ProcessKey(new KeyEventArgs(UIElement.KeyDownEvent) { Key = key, KeyChar = keyChar, Modifiers = modifiers });
+        window.ProcessKey(new KeyEventArgs(UIElement.KeyUpEvent) { Key = key, KeyChar = keyChar, Modifiers = modifiers });
     }
 
     public void MouseDown(int cellX, int cellY, ConsoleModifiers modifiers = 0) => MouseDown(cellX + 0.5, cellY + 0.5, modifiers);

@@ -5,7 +5,7 @@ using Tedd.TUI.Platform.Console;
 using System;
 using System.Text;
 
-namespace Tedd.TUI.Tests;
+namespace Tedd.TUI.Platform.Console.Tests;
 
 public class ConsoleRendererTests
 {
