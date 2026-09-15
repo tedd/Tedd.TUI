@@ -32,6 +32,7 @@
     <Compile Include="..\Tedd.TUI.Tests\TestInfrastructure\ControlTestHost.cs" LinkBase="TestInfrastructure" />
     <Compile Include="..\Tedd.TUI.Platform.Console.Tests\TestInfrastructure\Ansi.cs" LinkBase="TestInfrastructure" />
     <Compile Include="..\Tedd.TUI.Platform.Console.Tests\TestInfrastructure\AnsiScreen.cs" LinkBase="TestInfrastructure" />
+    <Compile Include="..\Tedd.TUI.Platform.Console.Tests\TestInfrastructure\TerminalColumns.cs" LinkBase="TestInfrastructure" />
     <Compile Include="..\Tedd.TUI.Platform.Console.Tests\TestInfrastructure\AnsiRenderOutputContract.cs" LinkBase="TestInfrastructure" />
     <Compile Include="..\Tedd.TUI.Platform.Console.Tests\TestInfrastructure\ConsoleOutCapture.cs" LinkBase="TestInfrastructure" />
     <Compile Include="..\Tedd.TUI.Platform.Console.Tests\TestInfrastructure\FrameDiff.cs" LinkBase="TestInfrastructure" />

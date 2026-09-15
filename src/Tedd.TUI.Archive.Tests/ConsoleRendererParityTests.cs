@@ -169,7 +169,9 @@ public class ConsoleRendererParityTests
         new ConsoleRenderer(liveConsole).Render(buffer);
 
         // <-- differing assertions: live paints the sentinel-like cell, the archive leaves it untouched.
-        Assert.Equal('\0', liveConsole.CharAt(5, 1));
+        // Live paints it as a blank: it never sends a raw control character, NUL included, because
+        // one would move the console's cursor and drag the rest of the row with it.
+        Assert.Equal(' ', liveConsole.CharAt(5, 1));
         Assert.Equal(' ', archiveConsole.CharAt(5, 1));
         Assert.NotEqual(archiveConsole.Operations, liveConsole.Operations);
 
@@ -192,6 +194,8 @@ public class ConsoleRendererParityTests
         live2.ClearOperations();
         archiveRenderer.Render(buffer);
         liveRenderer.Render(buffer);
-        Assert.Equal(live2.Operations, archive2.Operations);
+        // Both repaint the cell. The archive sends the NUL as is (logged as \0); live sends the
+        // blank it stands for.
+        Assert.Equal(live2.Operations, archive2.Operations.Select(op => op.Replace(@"\0", " ")).ToList());
     }
 }

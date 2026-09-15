@@ -95,7 +95,7 @@ internal sealed class AnsiScreen
                 continue;
             }
 
-            if (c < 0x20)
+            if (c < 0x20 || (c >= 0x7F && c <= 0x9F))
                 throw new FormatException($"Raw control character 0x{(int)c:X2} at offset {i}; the renderer must never emit these.");
 
             Print(c);
@@ -116,7 +116,7 @@ internal sealed class AnsiScreen
                 var want = expected.GetPixel(x, y);
                 var got = this[x, y];
                 // The renderer prints control characters as spaces.
-                char wantChar = want.Character < ' ' ? ' ' : want.Character;
+                char wantChar = CellGlyph.ToPrintable(want.Character);
 
                 if (got.Character != wantChar || got.Foreground != want.Foreground || got.Background != want.Background)
                 {
@@ -174,15 +174,36 @@ internal sealed class AnsiScreen
         }
     }
 
+    // Advances the cursor by the character's display width, as a terminal does: two columns for
+    // a wide character, none for a combining mark (which joins the previous glyph).
     private void Print(char c)
     {
-        if (_x < 0 || _x >= Width || _y < 0 || _y >= Height)
+        int columns = TerminalColumns.Of(c);
+        PrintedChars++;
+        if (columns == 0)
+            return;
+
+        if (_x < 0 || _x + columns > Width || _y < 0 || _y >= Height)
             throw new InvalidOperationException($"'{c}' was printed outside the {Width}x{Height} screen at ({_x},{_y}).");
 
-        _cells[_y * Width + _x] = new Cell(c, _fg, _bg);
+        Unpair(_x);
+        if (columns == 2) Unpair(_x + 1);
+
+        int i = _y * Width + _x;
+        _cells[i] = new Cell(c, _fg, _bg);
+        if (columns == 2) _cells[i + 1] = new Cell(TerminalColumns.WideTail, _fg, _bg);
         TouchedRows.Add(_y);
-        PrintedChars++;
-        _x++;
+        _x += columns;
+    }
+
+    // Printing over either half of a wide character erases the whole character, as terminals do.
+    private void Unpair(int x)
+    {
+        int i = _y * Width + x;
+        if (_cells[i].Character == TerminalColumns.WideTail && x > 0)
+            _cells[i - 1] = new Cell(' ', _cells[i - 1].Foreground, _cells[i - 1].Background);
+        else if (x + 1 < Width && _cells[i + 1].Character == TerminalColumns.WideTail)
+            _cells[i + 1] = new Cell(' ', _cells[i + 1].Foreground, _cells[i + 1].Background);
     }
 
     private static int SkipUntilStringTerminator(string s, int i)

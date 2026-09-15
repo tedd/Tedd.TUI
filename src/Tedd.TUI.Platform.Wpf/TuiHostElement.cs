@@ -364,16 +364,16 @@ public class TuiHostElement : FrameworkElement
             while (x < cols)
             {
                 var cell = cells[rowStart + x];
-                if (cell.Character == ' ' || cell.Character == '\0' || cell.Foreground.A == 0)
+                if (cell.Character == ' ' || CellGlyph.IsControl(cell.Character) || cell.Foreground.A == 0)
                 {
                     x++;
                     continue;
                 }
 
                 var fg = cell.Foreground;
-                if (!IsRunSafe(cell.Character))
+                if (!CellGlyph.IsAsciiPrintable(cell.Character))
                 {
-                    dc.DrawText(GetGlyph(cell.Character, fg), new System.Windows.Point(x * _cellWidth, y * _cellHeight));
+                    DrawGlyph(dc, cell.Character, fg, x * _cellWidth, y * _cellHeight);
                     x++;
                     continue;
                 }
@@ -383,7 +383,7 @@ public class TuiHostElement : FrameworkElement
                 while (x < cols)
                 {
                     var c = cells[rowStart + x];
-                    if (c.Foreground.Packed != fg.Packed || c.Character == '\0' || !IsRunSafe(c.Character))
+                    if (c.Foreground.Packed != fg.Packed || !CellGlyph.IsAsciiPrintable(c.Character))
                         break;
                     sb.Append(c.Character);
                     x++;
@@ -427,21 +427,39 @@ public class TuiHostElement : FrameworkElement
         }
     }
 
-    /// <summary>Printable ASCII: guaranteed to come from the monospace face at the probed advance.</summary>
-    private static bool IsRunSafe(char c) => c >= ' ' && c < '\x7f';
+    private readonly Dictionary<(char, uint), (FormattedText Text, double Squeeze)> _glyphCache = new();
 
-    private readonly Dictionary<(char, uint), FormattedText> _glyphCache = new();
-
-    /// <summary>A single glyph drawn by itself; cached because box-drawing frames repeat the same few.</summary>
-    private FormattedText GetGlyph(char c, TuiColor color)
+    // Intent: draw a glyph that is not printable ASCII inside its own cell, whatever its advance.
+    // Why:
+    // - It may come from a fallback font (CJK, emoji, symbols the monospace face lacks) whose
+    //   advance is wider than the cell. Placed per cell it no longer drags the row along, but it
+    //   still spilled its right half onto the neighbouring cell -- a frame line or a scrollbar.
+    //   Such a glyph is squeezed horizontally to the cell's width instead.
+    // - Cached per character and colour because frames repeat the same few box-drawing glyphs.
+    private void DrawGlyph(DrawingContext dc, char c, TuiColor color, double left, double top)
     {
-        if (_glyphCache.TryGetValue((c, color.Packed), out var glyph))
-            return glyph;
-        glyph = new FormattedText(
-            c.ToString(), CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-            _typeface!, FontSize, GetBrush(color), _pixelsPerDip);
-        _glyphCache[(c, color.Packed)] = glyph;
-        return glyph;
+        if (!_glyphCache.TryGetValue((c, color.Packed), out var glyph))
+        {
+            var text = new FormattedText(
+                c.ToString(), CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+                _typeface!, FontSize, GetBrush(color), _pixelsPerDip);
+            double width = text.WidthIncludingTrailingWhitespace;
+            glyph = (text, width > _cellWidth * 1.01 ? _cellWidth / width : 1.0);
+            _glyphCache[(c, color.Packed)] = glyph;
+        }
+
+        var origin = new System.Windows.Point(left, top);
+        if (glyph.Squeeze >= 1.0)
+        {
+            dc.DrawText(glyph.Text, origin);
+            return;
+        }
+
+        // Scales about the cell's own origin, so the glyph keeps its left edge and ends on the
+        // cell's right edge.
+        dc.PushTransform(new ScaleTransform(glyph.Squeeze, 1.0, left, top));
+        dc.DrawText(glyph.Text, origin);
+        dc.Pop();
     }
 
     private void DrawErrorText(DrawingContext dc, string message, double width)

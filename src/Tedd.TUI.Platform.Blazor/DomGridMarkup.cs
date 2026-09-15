@@ -48,10 +48,32 @@ public sealed class DomGridMarkup
     public int NextScope() => _nextScope++;
 
     /// <summary>
-    /// Builds one buffer row as a `tui-row` div of colour-run spans. Consecutive cells sharing a
-    /// foreground and background collapse into a single span.
+    /// Builds one buffer row as a `tui-row` div of colour-run spans without pinning the spans to
+    /// a cell width. Prefer <see cref="GetRowHtml(int, int, VirtualBuffer, int, int)"/>, which does.
     /// </summary>
-    public string GetRowHtml(int scope, int y, VirtualBuffer buffer, int charHeight)
+    public string GetRowHtml(int scope, int y, VirtualBuffer buffer, int charHeight) =>
+        GetRowHtml(scope, y, buffer, 0, charHeight);
+
+    // Intent: keep every glyph run on the cells it belongs to, whatever the font does.
+    // Why:
+    // - The layer's letter-spacing advances each glyph by exactly one cell only when the glyph's
+    //   own advance is 1ch. That holds for ASCII in the monospace font but not for box drawing,
+    //   symbols, CJK or emoji drawn from a fallback font, and not for a tab, which
+    //   `white-space: pre` expands to the next tab stop. One such character slid the rest of its
+    //   row sideways, across a code block's frame and over the container's scrollbar.
+    // - Runs now split where printable ASCII meets anything else, controls are emitted as blanks,
+    //   and every span is sized to its cells, so a span can only misplace glyphs inside itself:
+    //   the next one always starts on its own cell.
+    // Constraints/Invariants:
+    // - Widths are only emitted for a positive charWidth, so the four-argument overload keeps
+    //   producing its previous markup.
+    // Verification: src/Tedd.TUI.Platform.Blazor.Tests/DomGridMarkupTests.cs
+    /// <summary>
+    /// Builds one buffer row as a `tui-row` div of colour-run spans. Consecutive cells sharing a
+    /// foreground, a background and a glyph class (printable ASCII or not) collapse into a single
+    /// span, sized to exactly its cells when <paramref name="charWidth"/> is positive.
+    /// </summary>
+    public string GetRowHtml(int scope, int y, VirtualBuffer buffer, int charWidth, int charHeight)
     {
         _sb.Clear();
         _sb.Append("<div class=\"tui-row\" style=\"height: ").Append(charHeight).Append("px;\">");
@@ -62,25 +84,32 @@ public sealed class DomGridMarkup
             var startCell = buffer.GetPixel(col, y);
             var fg = startCell.Foreground;
             var bg = startCell.Background;
+            bool ascii = CellGlyph.IsAsciiPrintable(CellGlyph.ToPrintable(startCell.Character));
 
-            _sb.Append("<span style=\"display:inline-block; height: ").Append(charHeight)
-               .Append("px; color: ");
+            int end = col + 1;
+            while (end < buffer.Width)
+            {
+                var current = buffer.GetPixel(end, y);
+                if (current.Foreground != fg || current.Background != bg ||
+                    CellGlyph.IsAsciiPrintable(CellGlyph.ToPrintable(current.Character)) != ascii)
+                    break;
+                end++;
+            }
+
+            _sb.Append("<span style=\"display:inline-block; ");
+            if (charWidth > 0)
+                _sb.Append("width: ").Append((end - col) * charWidth).Append("px; ");
+            _sb.Append("height: ").Append(charHeight).Append("px; color: ");
             AppendHtmlColor(_sb, fg);
             _sb.Append("; background-color: ");
             AppendHtmlColor(_sb, bg);
             _sb.Append(";\">");
 
-            while (col < buffer.Width)
-            {
-                var current = buffer.GetPixel(col, y);
-                if (current.Foreground != fg || current.Background != bg)
-                    break;
-
-                AppendHtmlEncoded(_sb, current.Character);
-                col++;
-            }
+            for (int i = col; i < end; i++)
+                AppendHtmlEncoded(_sb, CellGlyph.ToPrintable(buffer.GetPixel(i, y).Character));
 
             _sb.Append("</span>");
+            col = end;
         }
 
         _sb.Append("</div>");
@@ -238,7 +267,7 @@ public sealed class DomGridMarkup
 
         for (int y = 0; y < buffer.Height; y++)
         {
-            outp.Append(GetRowHtml(scope, y, buffer, charHeight));
+            outp.Append(GetRowHtml(scope, y, buffer, charWidth, charHeight));
         }
 
         if (buffer.Graphics != null)

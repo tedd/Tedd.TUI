@@ -296,4 +296,73 @@ public class DomGridMarkupTests
 
     private static void AssertBalancedDivs(string html) =>
         Assert.Equal(CountOccurrences(html, "<div"), CountOccurrences(html, "</div>"));
+
+    [Fact]
+    public void Row_NeverEmitsControlCharacters()
+    {
+        var markup = new DomGridMarkup();
+        var buffer = new VirtualBuffer(8, 1);
+        buffer.DrawString(0, 0, "a\tb\u007fc\u0085d\0", TuiColor.White, TuiColor.Black);
+
+        string html = markup.GetRowHtml(0, 0, buffer, CharWidth, CharHeight);
+
+        Assert.DoesNotContain(html, c => c < ' ' || (c >= '\u007f' && c <= '\u009f'));
+        Assert.Contains(">a b c d </span>", html);
+    }
+
+    [Fact]
+    public void Row_PinsEveryRunToTheCellsItCovers()
+    {
+        var markup = new DomGridMarkup();
+        var buffer = new VirtualBuffer(7, 1);
+        buffer.DrawString(0, 0, "ab\u65e5cd\u2500\u2502", TuiColor.White, TuiColor.Black);
+
+        string html = markup.GetRowHtml(0, 0, buffer, CharWidth, CharHeight);
+
+        // Printable ASCII and everything else never share a run, so a glyph drawn from a fallback
+        // font can only misplace itself, never the cells after it.
+        Assert.Contains(">ab</span>", html);
+        Assert.Contains(">\u65e5</span>", html);
+        Assert.Contains(">cd</span>", html);
+        Assert.Contains(">\u2500\u2502</span>", html);
+        Assert.Equal(new[] { 2 * CharWidth, CharWidth, 2 * CharWidth, 2 * CharWidth }, SpanWidths(html));
+    }
+
+    [Fact]
+    public void Row_SpanWidthsAddUpToTheRow_ForAnyContent()
+    {
+        var random = new Random(1234);
+        const string alphabet = "ab \t\u65e5\u2500\u2502\u00e9\ud83d\ude00<&>";
+        var markup = new DomGridMarkup();
+
+        for (int row = 0; row < 50; row++)
+        {
+            var buffer = new VirtualBuffer(30, 1);
+            for (int x = 0; x < 30; x++)
+            {
+                var fg = random.Next(2) == 0 ? TuiColor.White : TuiColor.Red;
+                buffer.SetPixel(x, 0, alphabet[random.Next(alphabet.Length)], fg, TuiColor.Black);
+            }
+
+            string html = markup.GetRowHtml(row, 0, buffer, CharWidth, CharHeight);
+
+            Assert.Equal(30 * CharWidth, SpanWidths(html).Sum());
+        }
+    }
+
+    [Fact]
+    public void Row_WithoutACellWidth_KeepsItsPreviousMarkup()
+    {
+        var markup = new DomGridMarkup();
+
+        string html = markup.GetRowHtml(0, 0, BufferWith("abc"), CharHeight);
+
+        Assert.DoesNotContain("width:", html);
+        Assert.Contains(">abc</span>", html);
+    }
+
+    private static int[] SpanWidths(string html) =>
+        System.Text.RegularExpressions.Regex.Matches(html, @"<span style=""[^""]*?width: (\d+)px")
+            .Select(m => int.Parse(m.Groups[1].Value))
+            .ToArray();
 }

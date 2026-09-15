@@ -73,6 +73,23 @@ window.tuiInterop = {
         return { charWidth: w, charHeight: h };
     },
 
+    // A cell shows no glyph for a space or a control character (tab, NUL, DEL, C1).
+    hasGlyph: function (charCode) {
+        return charCode > 32 && !(charCode >= 127 && charCode <= 159);
+    },
+
+    // Draws one glyph clipped to its own cell, so a glyph wider or taller than the cell (a
+    // fallback font's ideograph or emoji) cannot paint over a neighbour such as a frame line
+    // or a scrollbar.
+    fillGlyphClipped: function (ctx, charCode, px, py, cw, ch) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(px, py, cw, ch);
+        ctx.clip();
+        ctx.fillText(String.fromCharCode(charCode), px, py);
+        ctx.restore();
+    },
+
     render: function (canvasId, width, height, data) {
         const ctx = this.canvasContexts[canvasId];
         if (!ctx) return;
@@ -110,10 +127,17 @@ window.tuiInterop = {
                 ctx.fillStyle = this.packedToRgba(bg);
                 ctx.fillRect(x * cw, y * ch, cw, ch);
 
-                // Draw foreground char
-                if (charCode !== 32) { // Skip space
+                // Draw foreground char. Outside printable ASCII the glyph may come from a
+                // fallback font, so it is kept inside its own cell; printable ASCII in the
+                // monospace font already is, and whatever a glyph spills to the right is
+                // covered by the next cell's background.
+                if (this.hasGlyph(charCode)) {
                     ctx.fillStyle = this.packedToRgba(fg);
-                    ctx.fillText(String.fromCharCode(charCode), x * cw, y * ch);
+                    if (charCode > 126) {
+                        this.fillGlyphClipped(ctx, charCode, x * cw, y * ch, cw, ch);
+                    } else {
+                        ctx.fillText(String.fromCharCode(charCode), x * cw, y * ch);
+                    }
                 }
             }
         }
@@ -197,10 +221,12 @@ window.tuiInterop = {
             ctx.fillStyle = this.packedToRgba(bg);
             ctx.fillRect(x * cw, y * ch, cw, ch);
 
-            // Draw foreground char
-            if (charCode !== 32) { // Skip space
+            // Draw foreground char, always clipped to its cell: a diff does not repaint the
+            // neighbours, so ink a glyph spilled onto them -- a frame line, a scrollbar --
+            // would stay there.
+            if (this.hasGlyph(charCode)) {
                 ctx.fillStyle = this.packedToRgba(fg);
-                ctx.fillText(String.fromCharCode(charCode), x * cw, y * ch);
+                this.fillGlyphClipped(ctx, charCode, x * cw, y * ch, cw, ch);
             }
         }
     },

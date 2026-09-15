@@ -130,7 +130,7 @@ public sealed class SkiaCellSurface : IDisposable
             while (x < cols)
             {
                 var cell = cells[rowStart + x];
-                if (cell.Character == ' ' || cell.Character == '\0' || cell.Foreground.A == 0)
+                if (cell.Character == ' ' || CellGlyph.IsControl(cell.Character) || cell.Foreground.A == 0)
                 {
                     x++;
                     continue;
@@ -142,7 +142,7 @@ public sealed class SkiaCellSurface : IDisposable
                 while (x < cols)
                 {
                     var c = cells[rowStart + x];
-                    if (c.Foreground.Packed != fg.Packed || c.Character == '\0')
+                    if (c.Foreground.Packed != fg.Packed || CellGlyph.IsControl(c.Character))
                         break;
                     _runBuilder.Append(c.Character);
                     x++;
@@ -177,8 +177,61 @@ public sealed class SkiaCellSurface : IDisposable
     {
         for (int i = 0; i < run.Length; i++)
         {
-            canvas.DrawText(run[i].ToString(), startX + i * CellWidth, baseline, SKTextAlign.Left, _font, _textPaint);
+            DrawGlyph(canvas, run[i], startX + i * CellWidth, baseline);
         }
+    }
+
+    // Intent: never let a glyph paint outside its own cell.
+    // Why:
+    // - A cell's right-hand neighbour may be a frame line or a scrollbar. Glyphs are placed one
+    //   per cell, so nothing drifts, but one wider than a cell still spilled over it: the widest
+    //   letters and dashes of the proportional typeface used when no monospace font is installed,
+    //   a symbol a font draws wide.
+    // - Such a glyph is squeezed horizontally to the cell instead of being cropped, so it stays
+    //   recognisable. Advances are measured once per character and cached.
+    private void DrawGlyph(SKCanvas canvas, char c, float x, float baseline)
+    {
+        string text = c.ToString();
+        float advance = GlyphAdvance(c, text);
+        if (advance <= CellWidth * 1.01f)
+        {
+            canvas.DrawText(text, x, baseline, SKTextAlign.Left, _font, _textPaint);
+            return;
+        }
+
+        canvas.Save();
+        canvas.Translate(x, baseline);
+        canvas.Scale(CellWidth / advance, 1f);
+        canvas.DrawText(text, 0f, 0f, SKTextAlign.Left, _font, _textPaint);
+        canvas.Restore();
+    }
+
+    private readonly float[] _asciiAdvances = CreateUnmeasured(128);
+    private readonly Dictionary<char, float> _glyphAdvances = new();
+
+    private static float[] CreateUnmeasured(int length)
+    {
+        var advances = new float[length];
+        Array.Fill(advances, -1f);
+        return advances;
+    }
+
+    private float GlyphAdvance(char c, string text)
+    {
+        if (c < 128)
+        {
+            float cached = _asciiAdvances[c];
+            if (cached < 0f)
+                _asciiAdvances[c] = cached = _font.MeasureText(text);
+            return cached;
+        }
+
+        if (!_glyphAdvances.TryGetValue(c, out float advance))
+        {
+            advance = _font.MeasureText(text);
+            _glyphAdvances[c] = advance;
+        }
+        return advance;
     }
 
     private static SKImage? ResolveImage(GraphicPlacement placement)

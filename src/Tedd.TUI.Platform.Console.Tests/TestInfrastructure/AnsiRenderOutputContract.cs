@@ -276,4 +276,26 @@ public abstract class AnsiRenderOutputContract
         PixelHeight = 1,
         Source = "sample.png",
     };
+
+    [Fact]
+    public void CharactersNotOneColumnWide_LeaveTheRestOfTheRowInItsColumns()
+    {
+        using var session = Start();
+        var buffer = new VirtualBuffer(8, 2);
+        buffer.DrawString(0, 0, "a\t\u65e5bcde|", Ink, Paper);  // a tab and a wide ideograph
+        buffer.DrawString(0, 1, "ab\u0301cdef|", Ink, Paper);   // a combining accent
+
+        session.Renderer.Render(buffer);
+        var screen = new AnsiScreen(8, 2);
+        screen.Apply(session.Output);
+
+        // Replayed on a terminal that advances by display width. Without an explicit cursor move
+        // the ideograph would push the first row past the right edge and the combining mark would
+        // pull the second row one column left.
+        Assert.Equal(' ', screen[1, 0].Character);
+        foreach (int x in new[] { 0, 3, 4, 5, 6, 7 })
+            Assert.Equal(buffer.GetPixel(x, 0).Character, screen[x, 0].Character);
+        foreach (int x in new[] { 0, 1, 3, 4, 5, 6, 7 })
+            Assert.Equal(buffer.GetPixel(x, 1).Character, screen[x, 1].Character);
+    }
 }

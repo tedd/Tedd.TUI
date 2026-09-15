@@ -1,3 +1,5 @@
+using Tedd.TUI.Platform.Console.Tests.TestInfrastructure;
+
 namespace Tedd.TUI.Platform.Console.Tests;
 
 /// <summary>
@@ -24,6 +26,9 @@ internal sealed class ConsoleScreen
 
     public int Width { get; }
     public int Height { get; }
+
+    /// <summary>The character the console shows at a cell.</summary>
+    public char CharAt(int x, int y) => _chars[y * Width + x];
 
     /// <summary>Number of characters written by <see cref="Apply"/> since the last <see cref="ResetCounters"/>.</summary>
     public int PrintedChars { get; private set; }
@@ -95,7 +100,7 @@ internal sealed class ConsoleScreen
                 var wantBg = want.Background.ToNearestConsoleColor();
                 int i = y * Width + x;
 
-                if (_chars[i] != want.Character || _fg[i] != wantFg || _bg[i] != wantBg)
+                if (_chars[i] != CellGlyph.ToPrintable(want.Character) || _fg[i] != wantFg || _bg[i] != wantBg)
                 {
                     Assert.Fail(
                         $"Cell ({x},{y}) should show '{want.Character}' {wantFg}/{wantBg} but the replayed operations " +
@@ -105,17 +110,46 @@ internal sealed class ConsoleScreen
         }
     }
 
+    // Advances the cursor by the character's display width, as a console does: two columns for a
+    // wide character, none for a combining mark. A raw control character would move the cursor in
+    // ways this model does not follow, so the renderer must never send one.
     private void Print(char c)
     {
-        if (_x < 0 || _x >= Width || _y < 0 || _y >= Height)
+        if (c < ' ' || (c >= '\u007f' && c <= '\u009f'))
+            throw new FormatException($"Raw control character 0x{(int)c:X2} was written; the renderer must never send these.");
+
+        int columns = TerminalColumns.Of(c);
+        PrintedChars++;
+        if (columns == 0)
+            return;
+
+        if (_x < 0 || _x + columns > Width || _y < 0 || _y >= Height)
             throw new InvalidOperationException($"'{c}' was written outside the {Width}x{Height} console at ({_x},{_y}); the renderer relied on autowrap.");
+
+        Unpair(_x);
+        if (columns == 2) Unpair(_x + 1);
 
         int i = _y * Width + _x;
         _chars[i] = c;
         _fg[i] = _currentFg;
         _bg[i] = _currentBg;
+        if (columns == 2)
+        {
+            _chars[i + 1] = TerminalColumns.WideTail;
+            _fg[i + 1] = _currentFg;
+            _bg[i + 1] = _currentBg;
+        }
         TouchedRows.Add(_y);
-        PrintedChars++;
-        _x++;
+        _x += columns;
+    }
+
+    // Writing over either half of a wide character erases the whole character, as consoles do.
+    private void Unpair(int x)
+    {
+        int i = _y * Width + x;
+        if (_chars[i] == TerminalColumns.WideTail && x > 0)
+            _chars[i - 1] = ' ';
+        else if (x + 1 < Width && _chars[i + 1] == TerminalColumns.WideTail)
+            _chars[i + 1] = ' ';
     }
 }

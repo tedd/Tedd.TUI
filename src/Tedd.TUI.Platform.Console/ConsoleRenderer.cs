@@ -97,6 +97,9 @@ public class ConsoleRenderer : IRenderer
             int rowOffset = y * bufW;
             int sourceRowOffset = y * bufferWidth;
 
+            // Set after a character the console does not print one column wide; see below.
+            bool forceNext = false;
+
             for (int x = 0; x < bufW; x++)
             {
                 int idx = rowOffset + x;
@@ -105,9 +108,22 @@ public class ConsoleRenderer : IRenderer
                 ref Cell backCell = ref Unsafe.Add(ref backBufferRef, idx);
 
                 // Inline same-cell comparison: a single packed uint equality per channel.
-                if (newCell.Character == backCell.Character &&
+                bool unchanged =
+                    !forceNext &&
+                    newCell.Character == backCell.Character &&
                     newCell.Foreground.Packed == backCell.Foreground.Packed &&
-                    newCell.Background.Packed == backCell.Background.Packed)
+                    newCell.Background.Packed == backCell.Background.Packed;
+                forceNext = false;
+
+                // The high half of a surrogate pair is re-sent whenever its low half changed:
+                // the console can only decode the character from both halves together.
+                if (unchanged && char.IsHighSurrogate(newCell.Character) && x + 1 < bufW &&
+                    Unsafe.Add(ref bufferRef, sourceRowOffset + x + 1) != Unsafe.Add(ref backBufferRef, idx + 1))
+                {
+                    unchanged = false;
+                }
+
+                if (unchanged)
                 {
                     // If we were accumulating a chunk, flush it now because we hit a gap (unchanged cell)
                     if (_charBufferPos > 0)
@@ -159,6 +175,36 @@ public class ConsoleRenderer : IRenderer
 
                     AppendChar(newCell.Character);
                 }
+
+                char glyph = CellGlyph.ToPrintable(newCell.Character);
+
+                // Both halves of a surrogate pair (most emoji) go into the same write.
+                bool pair = false;
+                if (char.IsHighSurrogate(glyph) && x + 1 < bufW)
+                {
+                    ref Cell lowCell = ref Unsafe.Add(ref bufferRef, sourceRowOffset + x + 1);
+                    if (char.IsLowSurrogate(lowCell.Character))
+                    {
+                        pair = true;
+                        AppendChar(lowCell.Character);
+                        Unsafe.Add(ref backBufferRef, idx + 1) = lowCell;
+                        x++;
+                    }
+                }
+
+                // A character the console does not print one column wide (a CJK ideograph, an
+                // emoji, a combining mark) leaves its cursor off the next cell. Write what is
+                // pending and position the next chunk explicitly, forcing the next cell out even
+                // if unchanged, so the rest of the row -- a frame, a container's scrollbar --
+                // stays in its own columns. AnsiTrueColorRenderer explains the failure in full.
+                if (!CellGlyph.IsSingleColumn(glyph))
+                {
+                    FlushBuffer(pendingX, pendingY, lastFg, lastBg);
+                    _consoleCursorX = -1;
+                    // A pair already covers both of its cells; only a lone wide character can
+                    // have spilled onto the next one.
+                    forceNext = !pair;
+                }
             }
 
             // End of line flush
@@ -180,7 +226,9 @@ public class ConsoleRenderer : IRenderer
             _charBuffer.CopyTo(newBuffer, 0);
             _charBuffer = newBuffer;
         }
-        _charBuffer[_charBufferPos++] = c;
+        // A control character would move the console's cursor (a tab to the next tab stop) and
+        // drag the rest of the row with it; it is written as the blank the cell stands for.
+        _charBuffer[_charBufferPos++] = CellGlyph.ToPrintable(c);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

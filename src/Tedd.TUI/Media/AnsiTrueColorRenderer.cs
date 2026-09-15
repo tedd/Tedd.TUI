@@ -87,15 +87,31 @@ public sealed class AnsiTrueColorRenderer : IRenderer
         {
             int rowOffset = y * w;
 
+            // Set after a character the terminal does not print one column wide; see below.
+            bool forceNext = false;
+
             for (int x = 0; x < w; x++)
             {
                 int idx = rowOffset + x;
                 ref Cell newCell = ref Unsafe.Add(ref src, idx);
                 ref Cell backCell = ref Unsafe.Add(ref back, idx);
 
-                if (newCell.Character == backCell.Character &&
+                bool unchanged =
+                    !forceNext &&
+                    newCell.Character == backCell.Character &&
                     newCell.Foreground.Packed == backCell.Foreground.Packed &&
-                    newCell.Background.Packed == backCell.Background.Packed)
+                    newCell.Background.Packed == backCell.Background.Packed;
+                forceNext = false;
+
+                // The high half of a surrogate pair is re-sent whenever its low half changed:
+                // a terminal can only decode the character from both halves together.
+                if (unchanged && char.IsHighSurrogate(newCell.Character) && x + 1 < w &&
+                    Unsafe.Add(ref src, idx + 1) != Unsafe.Add(ref back, idx + 1))
+                {
+                    unchanged = false;
+                }
+
+                if (unchanged)
                 {
                     if (runActive)
                     {
@@ -126,9 +142,48 @@ public sealed class AnsiTrueColorRenderer : IRenderer
                     runActive = true;
                 }
 
-                AppendChar(newCell.Character);
+                char glyph = CellGlyph.ToPrintable(newCell.Character);
+                AppendChar(glyph);
                 _cursorX = x + 1;
                 _cursorY = y;
+
+                // Both halves of a surrogate pair (most emoji) go out back to back: a cursor
+                // move or a colour change between them would split the character.
+                bool pair = false;
+                if (char.IsHighSurrogate(glyph) && x + 1 < w)
+                {
+                    ref Cell lowCell = ref Unsafe.Add(ref src, idx + 1);
+                    if (char.IsLowSurrogate(lowCell.Character))
+                    {
+                        pair = true;
+                        AppendChar(lowCell.Character);
+                        Unsafe.Add(ref back, idx + 1) = lowCell;
+                        x++;
+                        if (x > _dirtyMaxX) _dirtyMaxX = x;
+                        _cursorX = x + 1;
+                    }
+                }
+
+                // Intent: keep a character the terminal does not print one column wide from
+                // moving anything else in its row.
+                // Why:
+                // - A terminal advances its cursor by each character's display width: two
+                //   columns for a CJK ideograph or most emoji, none for a combining mark.
+                //   Continuing the run printed the rest of the row -- a code block's frame, the
+                //   scrollbar of the container around it -- a column off, and since only changed
+                //   cells are sent, those cells were never repaired.
+                // - Ending the run gives the next cell an absolute cursor move, and forcing that
+                //   cell out even when unchanged repaints it over a wide glyph's right half. The
+                //   odd character can lose its own cell that way; nothing else moves.
+                // Verification: src/Tedd.TUI.Platform.Console.Tests/TerminalDriftTests.cs
+                if (!CellGlyph.IsSingleColumn(glyph))
+                {
+                    runActive = false;
+                    _cursorX = -1;
+                    // A pair already covers both of its cells; only a lone wide character can
+                    // have spilled onto the next one.
+                    forceNext = !pair;
+                }
             }
 
             // Force a break at end of line so we don't depend on terminal autowrap behavior.
@@ -298,7 +353,7 @@ public sealed class AnsiTrueColorRenderer : IRenderer
     {
         // Replace control characters with spaces — emitting them raw would confuse the
         // terminal (and the diff loop already turned \0 into "needs redraw" sentinels).
-        _buffer.Append(c < 0x20 ? ' ' : c);
+        _buffer.Append(CellGlyph.ToPrintable(c));
     }
 
     private void EmitCursor(int x, int y)
