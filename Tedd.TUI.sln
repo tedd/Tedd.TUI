@@ -67,6 +67,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Tedd.TUI.Platform.Maui.Test
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Tedd.TUI.Platform.WinUI.Tests", "src\Tedd.TUI.Platform.WinUI.Tests\Tedd.TUI.Platform.WinUI.Tests.csproj", "{A1BB9E36-7B93-41FA-B2C8-CE9B3E18C7BB}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Tedd.TUI.Archive.Tests", "src\Tedd.TUI.Archive.Tests\Tedd.TUI.Archive.Tests.csproj", "{C494A040-903D-4D44-B2B3-B5275B3E615D}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -449,6 +451,18 @@ Global
 		{A1BB9E36-7B93-41FA-B2C8-CE9B3E18C7BB}.Release|x64.Build.0 = Release|Any CPU
 		{A1BB9E36-7B93-41FA-B2C8-CE9B3E18C7BB}.Release|x86.ActiveCfg = Release|Any CPU
 		{A1BB9E36-7B93-41FA-B2C8-CE9B3E18C7BB}.Release|x86.Build.0 = Release|Any CPU
+		{C494A040-903D-4D44-B2B3-B5275B3E615D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C494A040-903D-4D44-B2B3-B5275B3E615D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C494A040-903D-4D44-B2B3-B5275B3E615D}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{C494A040-903D-4D44-B2B3-B5275B3E615D}.Debug|x64.Build.0 = Debug|Any CPU
+		{C494A040-903D-4D44-B2B3-B5275B3E615D}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{C494A040-903D-4D44-B2B3-B5275B3E615D}.Debug|x86.Build.0 = Debug|Any CPU
+		{C494A040-903D-4D44-B2B3-B5275B3E615D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C494A040-903D-4D44-B2B3-B5275B3E615D}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C494A040-903D-4D44-B2B3-B5275B3E615D}.Release|x64.ActiveCfg = Release|Any CPU
+		{C494A040-903D-4D44-B2B3-B5275B3E615D}.Release|x64.Build.0 = Release|Any CPU
+		{C494A040-903D-4D44-B2B3-B5275B3E615D}.Release|x86.ActiveCfg = Release|Any CPU
+		{C494A040-903D-4D44-B2B3-B5275B3E615D}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -485,6 +499,7 @@ Global
 		{AE20B92B-5DF6-402F-82AD-697683410FFC} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{58877A1F-FA52-42DD-B213-88A23B958F9F} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{A1BB9E36-7B93-41FA-B2C8-CE9B3E18C7BB} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+		{C494A040-903D-4D44-B2B3-B5275B3E615D} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {AE2DEACB-A7F1-43A1-B459-F215FFD8F407}

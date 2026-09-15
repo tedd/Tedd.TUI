@@ -29,14 +29,11 @@ public class UIElementLegacy : UIElement
         {
             for (int i = route.Count - 1; i >= 0; i--)
             {
-                // We use reflection or assume we can call InvokeHandler on our subclass if we made it public,
-                // but for benchmarking we just simulate the loop, or we can use the real method if it's protected/internal.
-                // InvokeHandler is private in UIElement. We need to expose it or simulate it.
-                // For benchmarking purposes, the allocation is the important part.
-                // In RaiseEventBenchmark we will benchmark the code block directly instead of calling the method,
-                // or we can just benchmark this method.
-                // Let's call a dummy method to simulate InvokeHandler.
-                InvokeHandlerMock(e);
+                // The original code called route[i].InvokeHandler(e); InvokeHandler is private on
+                // UIElement. The archive keeps the route walk (the part that was optimized) and
+                // replaces the handler dispatch with an overridable no-op hook, so the benchmark
+                // measures the allocation only and the parity tests can observe the visiting order.
+                InvokeHandlerMock(route[i], e);
             }
         }
         // Bubble Phase (Source -> Root)
@@ -44,16 +41,21 @@ public class UIElementLegacy : UIElement
         {
             for (int i = 0; i < route.Count; i++)
             {
-                InvokeHandlerMock(e);
+                InvokeHandlerMock(route[i], e);
             }
         }
         else // Direct
         {
-            InvokeHandlerMock(e);
+            InvokeHandlerMock(this, e);
         }
     }
 
-    private void InvokeHandlerMock(RoutedEventArgs e)
+    /// <summary>
+    /// Stands in for the private <c>UIElement.InvokeHandler</c> the original code invoked on each
+    /// element of the route. No-op by default so the benchmark stays fair; overridden by
+    /// <c>RaiseEventParityTests</c> to record the visiting order.
+    /// </summary>
+    protected virtual void InvokeHandlerMock(UIElement target, RoutedEventArgs e)
     {
         // Dummy mock for InvokeHandler so it's a fair test.
     }

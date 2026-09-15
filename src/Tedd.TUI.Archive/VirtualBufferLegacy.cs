@@ -3,20 +3,21 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Tedd.TUI;
 
-namespace Tedd.TUI.Benchmarks;
+namespace Tedd.TUI.Archive;
 
-// Baseline implementation (snapshot of VirtualBuffer)
-public class VirtualBufferBaseline
+/// <summary>
+/// First-generation <c>VirtualBuffer</c>: every <see cref="SetPixel"/> peeks the clip stack.
+/// Baseline of <c>VirtualBufferBenchmark</c>.
+/// </summary>
+public class VirtualBufferLegacy
 {
     private readonly Cell[] _buffer;
     public int Width { get; }
     public int Height { get; }
 
     private Stack<Rect> _clipStack = new Stack<Rect>();
-    private Rect _currentClip;
-    private bool _isClipped;
 
-    public VirtualBufferBaseline(int width, int height)
+    public VirtualBufferLegacy(int width, int height)
     {
         Width = width;
         Height = height;
@@ -27,24 +28,20 @@ public class VirtualBufferBaseline
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void PushClip(Rect clip)
     {
-        if (_clipStack.Count > 0)
+        if (_clipStack.TryPeek(out var current))
         {
             // Intersect new clip with current clip
-            int x = Math.Max(_currentClip.X, clip.X);
-            int y = Math.Max(_currentClip.Y, clip.Y);
-            int r = Math.Min(_currentClip.X + _currentClip.Width, clip.X + clip.Width);
-            int b = Math.Min(_currentClip.Y + _currentClip.Height, clip.Y + clip.Height);
+            int x = Math.Max(current.X, clip.X);
+            int y = Math.Max(current.Y, clip.Y);
+            int r = Math.Min(current.X + current.Width, clip.X + clip.Width);
+            int b = Math.Min(current.Y + current.Height, clip.Y + clip.Height);
 
-            var newClip = new Rect(x, y, Math.Max(0, r - x), Math.Max(0, b - y));
-            _clipStack.Push(newClip);
-            _currentClip = newClip;
+            _clipStack.Push(new Rect(x, y, Math.Max(0, r - x), Math.Max(0, b - y)));
         }
         else
         {
             _clipStack.Push(clip);
-            _currentClip = clip;
         }
-        _isClipped = true;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -53,31 +50,19 @@ public class VirtualBufferBaseline
         if (_clipStack.Count > 0)
         {
             _clipStack.Pop();
-            if (_clipStack.Count > 0)
-            {
-                _currentClip = _clipStack.Peek();
-                _isClipped = true;
-            }
-            else
-            {
-                _currentClip = new Rect(0, 0, Width, Height);
-                _isClipped = false;
-            }
         }
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Rect GetClip()
     {
-        return _currentClip;
+        return _clipStack.TryPeek(out var rect) ? rect : new Rect(0, 0, Width, Height);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Clear()
     {
         _clipStack.Clear();
-        _currentClip = new Rect(0, 0, Width, Height);
-        _isClipped = false;
         _buffer.AsSpan().Fill(new Cell(' ', ConsoleColor.White, ConsoleColor.Black));
     }
 
@@ -89,10 +74,9 @@ public class VirtualBufferBaseline
             return;
         }
 
-        // Optimization: Check _isClipped first to skip bounds check if no clip is active
-        if (_isClipped)
+        if (_clipStack.TryPeek(out var clip))
         {
-            if (x < _currentClip.X || x >= _currentClip.X + _currentClip.Width || y < _currentClip.Y || y >= _currentClip.Y + _currentClip.Height)
+            if (x < clip.X || x >= clip.X + clip.Width || y < clip.Y || y >= clip.Y + clip.Height)
             {
                 return;
             }

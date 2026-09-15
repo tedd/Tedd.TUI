@@ -4,6 +4,12 @@ using Tedd.TUI;
 
 namespace Tedd.TUI.Archive;
 
+/// <summary>
+/// Second-generation console renderer: double-buffered delta rendering that accumulates runs in a
+/// <see cref="System.Text.StringBuilder"/>. Superseded by the live
+/// <c>Tedd.TUI.Platform.Console.ConsoleRenderer</c>, which emits the same operations from a reused
+/// <c>char[]</c> and reads the buffer cells directly. Baseline of <c>ConsoleRendererBenchmark</c>.
+/// </summary>
 public class ConsoleRendererArchive : IRenderer
 {
     private readonly IConsole _console;

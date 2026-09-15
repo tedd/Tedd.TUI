@@ -1,7 +1,11 @@
 using System;
 
-namespace Tedd.TUI.Benchmarks.Legacy;
+namespace Tedd.TUI.Archive;
 
+/// <summary>
+/// Pre-optimization pagination string builder from <c>Table</c>; allocates the result string.
+/// The live <c>Table.GetPaginationString(Span&lt;char&gt;, ...)</c> writes into a caller-supplied span.
+/// </summary>
 public static class PaginationLegacy
 {
     // Legacy implementation from Table.cs, made static and taking currentPage as argument

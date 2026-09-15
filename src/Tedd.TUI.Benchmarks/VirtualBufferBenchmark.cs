@@ -1,6 +1,7 @@
 using BenchmarkDotNet.Attributes;
 using System;
 using Tedd.TUI;
+using Tedd.TUI.Archive;
 
 namespace Tedd.TUI.Benchmarks;
 

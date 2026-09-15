@@ -1,5 +1,4 @@
 using BenchmarkDotNet.Attributes;
-using Tedd.TUI.Benchmarks.Legacy;
 using Tedd.TUI.Platform.Console;
 using Tedd.TUI.Archive;
 using System;

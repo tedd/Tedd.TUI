@@ -3,8 +3,15 @@ using System.Text;
 using Tedd.TUI;
 using Tedd.TUI.Platform.Console;
 
-namespace Tedd.TUI.Benchmarks.Legacy;
+namespace Tedd.TUI.Archive;
 
+/// <summary>
+/// First-generation console renderer: repaints every cell of every frame line by line with no
+/// back buffer. Superseded by <see cref="ConsoleRendererArchive"/> (double-buffered delta
+/// rendering), which was in turn superseded by the live
+/// <c>Tedd.TUI.Platform.Console.ConsoleRenderer</c>. Kept as the oldest baseline; the parity
+/// suite compares it on final screen state because its operation stream is intentionally larger.
+/// </summary>
 public class ConsoleRendererLegacy : IRenderer
 {
     private readonly IConsole _console;
