@@ -1,16 +1,16 @@
 name: Deploy to NuGet
 
-# Pushing to a deploy branch builds, tests, packs and publishes ALL Tedd.TUI packages
-# to NuGet.org. The package version is <VERSION file>.<run number>, so every deploy run
-# produces a strictly increasing version. Requires the NUGET_API_KEY repository secret.
 on:
   push:
     branches:
       - 'deploy'
       - 'deploy/prod'
 
+permissions:
+  contents: read
+
 jobs:
-  deploy:
+  build:
     # Windows runner: WPF, WinUI and MAUI (Windows TFM) targets only build on Windows.
     runs-on: windows-latest
 
@@ -30,7 +30,9 @@ jobs:
       shell: pwsh
       run: |
         $base = (Get-Content VERSION -Raw).Trim()
-        $version = "$base.${{ github.run_number }}"
+        # Continue after 1.3.13 when the new workflow starts at run 1.
+        $patch = 13 + [int]$env:GITHUB_RUN_NUMBER
+        $version = "$base.$patch"
         "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
         Write-Host "Package version: $version"
 
@@ -66,11 +68,44 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
         }
 
+    - name: Upload packages
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: packages
+        path: out/*.nupkg
+        if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+    - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        dotnet-version: 10.0.x
+
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: packages
+        path: out
+
+    - name: Authenticate with NuGet trusted publishing
+      id: login
+      uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+      with:
+        user: tedd
+
     - name: Push to NuGet
       shell: pwsh
+      env:
+        NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
       run: |
-        $packages = Get-ChildItem -Path out -Filter *.nupkg
+        if ([string]::IsNullOrWhiteSpace($env:NUGET_API_KEY)) { throw 'NuGet login returned no key.' }
+        $packages = Get-ChildItem -Path out -File -Filter *.nupkg
+        if (!$packages) { throw 'No NuGet packages found.' }
         foreach ($pkg in $packages) {
-          dotnet nuget push $pkg.FullName -k ${{ secrets.NUGET_API_KEY }} -s https://api.nuget.org/v3/index.json --skip-duplicate
+          dotnet nuget push $pkg.FullName --api-key $env:NUGET_API_KEY --source https://api.nuget.org/v3/index.json --skip-duplicate
           if ($LASTEXITCODE -ne 0) { exit 1 }
         }
