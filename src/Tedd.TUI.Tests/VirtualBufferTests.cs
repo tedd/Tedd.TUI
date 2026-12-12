@@ -6,6 +6,30 @@ namespace Tedd.TUI.Tests
 {
     public class VirtualBufferTests
     {
+        [Fact]
+        public void FillRect_ClippedRowsPreserveNeighborsAndPackedColors()
+        {
+            var foreground = TuiColor.FromArgb(0x80345678);
+            var background = TuiColor.FromArgb(0x20123456);
+            var painted = new Cell('Ω', foreground, background);
+            var empty = new Cell(' ', TuiColor.Transparent, TuiColor.Transparent);
+
+            for (int width = 0; width <= 33; width++)
+            {
+                var buffer = new VirtualBuffer(width + 4, 4);
+                buffer.Clear(TuiColor.Transparent);
+                buffer.PushClip(new Rect(1, 1, width, 2));
+                buffer.FillRect(-1, 0, width + 6, 4, painted.Character, foreground, background);
+
+                for (int y = 0; y < buffer.Height; y++)
+                for (int x = 0; x < buffer.Width; x++)
+                {
+                    bool inside = y is 1 or 2 && x >= 1 && x <= width;
+                    Assert.Equal(inside ? painted : empty, buffer.GetPixel(x, y));
+                }
+            }
+        }
+
         [Theory]
         [InlineData(0, 0, 'A', true)] // Valid
         [InlineData(-1, 0, 'B', false)] // Invalid X

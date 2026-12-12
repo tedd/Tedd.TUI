@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 
 namespace Tedd.TUI.Media;
 
@@ -67,6 +69,40 @@ public struct Cell : IEquatable<Cell>
 // - Verify screen draw remains fully correct visibly while performance profiler shows less overhead in TUI layout phase.
 public class VirtualBuffer
 {
+    private static void FillCells(Span<Cell> cells, Cell cell)
+    {
+        if (!Vector256.IsHardwareAccelerated || !BitConverter.IsLittleEndian ||
+            Unsafe.SizeOf<Cell>() != 12 || cells.Length < 8)
+        {
+            cells.Fill(cell);
+            return;
+        }
+
+        // A cell occupies three words (padded glyph, foreground, background).
+        // Three consecutive vectors repeat the pattern exactly eight times.
+        uint c = cell.Character, f = cell.Foreground.Packed, b = cell.Background.Packed;
+        var a = Vector128.Create(c, f, b, c);
+        var middle = Vector128.Create(f, b, c, f);
+        var end = Vector128.Create(b, c, f, b);
+        var first = Vector256.Create(a, middle);
+        var second = Vector256.Create(end, a);
+        var third = Vector256.Create(middle, end);
+
+        ref uint start = ref Unsafe.As<Cell, uint>(ref MemoryMarshal.GetReference(cells));
+        nuint last = (nuint)(cells.Length - 8) * 3;
+        nuint offset = 0;
+        while (true)
+        {
+            first.StoreUnsafe(ref start, offset);
+            second.StoreUnsafe(ref start, offset + 8);
+            third.StoreUnsafe(ref start, offset + 16);
+            if (offset == last) break;
+
+            // The final group may overlap earlier cells, always on a cell boundary.
+            offset = Math.Min(offset + 24, last);
+        }
+    }
+
     private readonly Cell[] _buffer;
     public int Width { get; }
     public int Height { get; }
@@ -210,7 +246,7 @@ public class VirtualBuffer
         _clipStack.Clear();
         _currentClip = new Rect(0, 0, Width, Height);
         _isClipped = false;
-        _buffer.AsSpan().Fill(new Cell(' ', TuiColor.White, TuiColor.Black));
+        FillCells(_buffer, new Cell(' ', TuiColor.White, TuiColor.Black));
     }
 
     /// <summary>
@@ -223,7 +259,7 @@ public class VirtualBuffer
         _clipStack.Clear();
         _currentClip = new Rect(0, 0, Width, Height);
         _isClipped = false;
-        _buffer.AsSpan().Fill(new Cell(' ', background.IsTransparent ? TuiColor.Transparent : TuiColor.White, background));
+        FillCells(_buffer, new Cell(' ', background.IsTransparent ? TuiColor.Transparent : TuiColor.White, background));
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -467,7 +503,7 @@ public class VirtualBuffer
         for (int row = startY; row < endY; row++)
         {
             int idx = row * Width + startX;
-            _buffer.AsSpan(idx, rowWidth).Fill(cell);
+            FillCells(_buffer.AsSpan(idx, rowWidth), cell);
         }
     }
 
