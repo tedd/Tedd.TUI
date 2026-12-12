@@ -30,6 +30,7 @@
       <a href="#architecture">Architecture</a>
       <a href="#hosts">Hosts</a>
       <a href="#controls">Controls</a>
+      <a href="#benchmarks">Benchmarks</a>
       <a href="#documentation">Documentation</a>
       <a href="https://github.com/tedd/Tedd.TUI">Source</a>
       <a class="nav-cta" href="#install">Install</a>
@@ -233,6 +234,49 @@
         <figcaption>Renderer output from the library’s documentation screenshot project.</figcaption>
       </figure>
     </section>
+
+    <section class="benchmarks section-shell" id="benchmarks" aria-labelledby="bench-title">
+      <div class="section-intro reveal">
+        <div>
+          <p class="eyebrow">Rendering benchmarks</p>
+          <h2 id="bench-title">66.4% less time to clear and repaint a buffer.</h2>
+        </div>
+        <p>On .NET 10 x64, Tedd.TUI writes eight cells with three vector stores. Short spans and systems without 256-bit acceleration use <code>Span.Fill</code>.</p>
+      </div>
+      <figure class="frame-comparison">
+        <figcaption>Clear a 200 × 100 grid and fill a 183 × 87 rectangle</figcaption>
+        <div><span>Previous fill</span><i aria-hidden="true"></i><strong>100%</strong></div>
+        <div><span>SIMD fill</span><i aria-hidden="true"></i><strong>33.6%</strong></div>
+        <p>Elapsed time relative to <a href="https://github.com/tedd/Tedd.TUI/compare/9d1456e...6b7b602">the previous implementation</a>. DotNetLab ran 16 independent pairs in fresh processes. The 97.5% confidence interval for the reduction was 61.0% to 71.0%. This measures in-memory drawing and excludes layout and terminal output.</p>
+      </figure>
+      <div class="bench-tables">
+        <table>
+          <caption>Drawing on a 200 × 100 grid</caption>
+          <thead><tr><th scope="col">Operation</th><th scope="col">Per cell</th><th scope="col">Bulk</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Text, 11 cells</th><td>31.0 ns</td><td>13.1 ns</td></tr>
+            <tr><th scope="row">Text, 124 cells</th><td>365.2 ns</td><td>103.7 ns</td></tr>
+            <tr><th scope="row">Horizontal line, 100 cells</th><td>264.2 ns</td><td>53.6 ns</td></tr>
+            <tr><th scope="row">Vertical line, 50 cells</th><td>129.2 ns</td><td>42.9 ns</td></tr>
+            <tr><th scope="row">Fill, 50 × 20 cells</th><td>2,610.0 ns</td><td>162.2 ns</td></tr>
+          </tbody>
+        </table>
+        <table>
+          <caption>Reading a dependency property</caption>
+          <thead><tr><th scope="col">Value source</th><th scope="col">Recursive</th><th scope="col">Iterative</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Inherited</th><td>364.84 ns</td><td>209.78 ns</td></tr>
+            <tr><th scope="row">Local</th><td>7.58 ns</td><td>6.47 ns</td></tr>
+            <tr><th scope="row">Theme style</th><td>25.87 ns</td><td>22.57 ns</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="bench-note">BenchmarkDotNet 0.15.8 ShortRun means from three measured iterations on an AMD Ryzen 9 5950X running Windows 11 and .NET 10.0.16 x64. Lower times are better. Drawing compares repeated <code>SetPixel</code> calls with one bulk call. Property reads compare the archived and current implementations on a 16-level control tree. Managed allocation for an inherited read fell from 896 bytes to zero.</p>
+      <div class="reference-links">
+        <a href="https://github.com/tedd/Tedd.TUI/tree/6b7b602/src/Tedd.TUI.Benchmarks">View benchmark source ↗</a>
+      </div>
+    </section>
+
 
     <section class="documentation section-shell" id="documentation">
       <div class="documentation-title reveal">
