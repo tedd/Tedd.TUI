@@ -19,7 +19,7 @@
     }
     else
     {
-        <TuiDomGrid Renderer="@(_renderer as DomRenderer)" Width="@Width" Height="@Height" />
+        <TuiDomGrid Renderer="@(_renderer as DomRenderer)" Width="@ViewSize.Width" Height="@ViewSize.Height" />
     }
 </div>
 
@@ -29,7 +29,9 @@
 
 @code {
     [Parameter] public RenderFragment? ChildContent { get; set; }
+    /// <summary>Grid width in cells before the browser reports its viewport size.</summary>
     [Parameter] public int Width { get; set; } = 80;
+    /// <summary>Grid height in cells before the browser reports its viewport size.</summary>
     [Parameter] public int Height { get; set; } = 25;
     [Parameter] public TuiWindow? Window { get; set; }
     [Parameter] public TuiRenderMode Mode { get; set; } = TuiRenderMode.Canvas;
@@ -60,6 +62,11 @@
     private bool _modeChanged;
     private bool _appStarted;
 
+    // The parent can reapply its initial dimensions on any render. Keep the DOM hit area
+    // and the renderer on the same browser-measured dimensions across those renders.
+    private (int Width, int Height)? _browserSize;
+    private (int Width, int Height) ViewSize => _browserSize ?? (Width, Height);
+
     public TuiWindow? CurrentWindow => Window ?? _internalWindow;
 
     protected override void OnInitialized()
@@ -76,7 +83,7 @@
         if (Mode == TuiRenderMode.Dom)
         {
             CreateApp();
-            _app?.RenderStaticFrame(Width, Height);
+            _app?.RenderStaticFrame(ViewSize.Width, ViewSize.Height);
         }
     }
 
@@ -162,7 +169,7 @@
         if (_app == null) CreateApp();
         if (_app == null) return;
 
-        await _app.StartAsync(Width, Height);
+        await _app.StartAsync(ViewSize.Width, ViewSize.Height);
         _appStarted = true;
 
         // If DOM mode, we need to trigger a re-render to pass the renderer reference to TuiDomGrid
@@ -185,7 +192,7 @@
             // otherwise emit a blank grid. Once the loop owns rendering this is redundant.
             if (!_appStarted && Mode == TuiRenderMode.Dom)
             {
-                _app?.RenderStaticFrame(Width, Height);
+                _app?.RenderStaticFrame(ViewSize.Width, ViewSize.Height);
             }
         }
     }
@@ -193,13 +200,11 @@
     [JSInvokable]
     public void OnBrowserResize(int cols, int rows)
     {
-        if (Width != cols || Height != rows)
-        {
-            Width = cols;
-            Height = rows;
-            _app?.OnResize(cols, rows);
-            _ = InvokeAsync(StateHasChanged);
-        }
+        if (_browserSize == (cols, rows)) return;
+
+        _browserSize = (cols, rows);
+        _app?.OnResize(cols, rows);
+        _ = InvokeAsync(StateHasChanged);
     }
 
     private DotNetObjectReference<TuiView>? _objRef;
